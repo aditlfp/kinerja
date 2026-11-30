@@ -42,10 +42,25 @@ class MainController extends Controller
         return view('spv_view/absen/index', compact('absen', 'mitra', 'filterMitra', 'filter'));
     }
 
-    public function indexLaporan()
+    public function indexLaporan(Request $request)
     {
-        $laporan = Laporan::paginate(15);
-        return view('spv_view/laporan/index', compact('laporan'));
+        $filters = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_end' => ['nullable', 'date', 'after_or_equal:date_from'],
+        ]);
+
+        $laporan = Laporan::query()
+            ->when($filters['date_from'] ?? null, fn ($query, $date) => $query->where('created_at', '>=', Carbon::parse($date)->startOfDay()))
+            ->when($filters['date_end'] ?? null, fn ($query, $date) => $query->where('created_at', '<=', Carbon::parse($date)->endOfDay()))
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('spv_view/laporan/index', [
+            'laporan' => $laporan,
+            'dateFrom' => $filters['date_from'] ?? null,
+            'dateEnd' => $filters['date_end'] ?? null,
+        ]);
     }
 
     public function indexUser()
