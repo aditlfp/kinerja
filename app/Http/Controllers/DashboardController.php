@@ -31,35 +31,30 @@ class DashboardController extends Controller
         $monthEnd = $now->copy()->endOfMonth();
         $user = Auth::user()->loadMissing(['divisi.jabatan']);
 
-        $kontrak = Kontrak::where('nama_pk_kda', auth()->user()->nama_lengkap)->latest()->first();
+        $kontrak = Kontrak::where('nama_pk_kda', auth()->user()->nama_lengkap)
+            ->latest()
+            ->first();
 
-        if (! $user->relationLoaded('jabatan') && $user->divisi?->jabatan && $user->jabatan_id === $user->divisi->jabatan->id) {
+        if (!$user->relationLoaded('jabatan') && $user->divisi?->jabatan && $user->jabatan_id === $user->divisi->jabatan->id) {
             $user->setRelation('jabatan', $user->divisi->jabatan);
         }
 
         // Hitung news yang masih berlaku dan dipilih pada tanggal hari ini
         $hitungNews = News::query()->tampilPada($now)->get();
 
-
         // Ambil data lembur dengan sorting berdasarkan 'jam_selesai'
         // $lembur = Lembur::latest('jam_selesai')->get();
 
         // Buat dasar query absensi untuk user
-        $absenQueryBase = Absensi::query()
-            ->where('user_id', $user->id);
+        $absenQueryBase = Absensi::query()->where('user_id', $user->id);
 
         // Ambil data absensi pada rentang waktu dari kemarin hingga hari ini
         // Fix: ambil absen terakhir yang belum pulang dalam 24 jam terakhir
         // Untuk shift overnight, tetap bisa kebaca di esok hari
-        $hasRecentAbsensi = (clone $absenQueryBase)
-            ->where('created_at', '>=', $now->copy()->subHours(12))
-            ->exists();
+        $hasRecentAbsensi = (clone $absenQueryBase)->where('created_at', '>=', $now->copy()->subHours(12))->exists();
 
         $absenP = (clone $absenQueryBase)
-            ->with([
-                'shift:id,jam_start,jam_end,is_overnight',
-                'kerjasama:id,client_id',
-            ])
+            ->with(['shift:id,jam_start,jam_end,is_overnight', 'kerjasama:id,client_id'])
             ->whereNull('absensi_type_pulang')
             ->where('created_at', '>=', $now->copy()->subHours(16))
             ->latest('id')
@@ -70,13 +65,12 @@ class DashboardController extends Controller
             // Shift overnight tetap valid sampai jam_end + 2 jam di hari berikutnya
         }
 
-        $shouldTrackPulang = $absenP &&
-            $absenP->user_id == $user->id &&
-            is_null($absenP->absensi_type_pulang);
+        $shouldTrackPulang = $absenP && $absenP->user_id == $user->id && is_null($absenP->absensi_type_pulang);
 
         $clientIdPulang = $absenP?->kerjasama?->client_id;
 
-        $lokasiMitra = $shouldTrackPulang && $clientIdPulang
+        $lokasiMitra =
+            $shouldTrackPulang && $clientIdPulang
             ? Lokasi::query()
             ->where('client_id', $clientIdPulang)
             ->get(['id', 'client_id', 'latitude', 'longtitude', 'radius'])
@@ -89,8 +83,7 @@ class DashboardController extends Controller
             ->whereBetween('tanggal_absen', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->get(['id', 'absensi_type_pulang', 'tanggal_absen'])
             ->filter(function ($item) use ($now) {
-                return $item->absensi_type_pulang === ''
-                    && $item->tanggal_absen->month === $now->month;
+                return $item->absensi_type_pulang === '' && $item->tanggal_absen->month === $now->month;
             });
 
         $cekAbsen = (clone $absenQueryBase)
@@ -117,17 +110,12 @@ class DashboardController extends Controller
         $akhirMinggu = $now->copy()->endOfWeek()->subDays(2);
 
         // Ambil CheckPoint dengan tipe 'rencana'
-        $cpQuery = CheckPoint::whereBetween('created_at', [$awalMinggu, $akhirMinggu])
-            ->where('user_id', $user->id);
+        $cpQuery = CheckPoint::whereBetween('created_at', [$awalMinggu, $akhirMinggu])->where('user_id', $user->id);
 
-        $cex = (clone $cpQuery)->where('type_check', 'rencana')
-            ->latest('id')
-            ->first();
+        $cex = (clone $cpQuery)->where('type_check', 'rencana')->latest('id')->first();
 
         // Ambil CheckPoint dengan tipe 'dikerjakan'
-        $cex2 = (clone $cpQuery)->where('type_check', 'dikerjakan')
-            ->latest('id')
-            ->first();
+        $cex2 = (clone $cpQuery)->where('type_check', 'dikerjakan')->latest('id')->first();
 
         // Ambil CheckPoint tipe 'dikerjakan' untuk bulan berjalan
         $startOfMonth = $now->copy()->subMonth()->startOfMonth();
@@ -138,17 +126,23 @@ class DashboardController extends Controller
             $weekStart = $now->copy()->startOfWeek();
             $dates = collect();
             for ($date = $weekStart->copy(); $date->lte($now); $date->addDay()) {
-                if ($date->isWeekday()) $dates->push($date->copy());
+                if ($date->isWeekday()) {
+                    $dates->push($date->copy());
+                }
             }
             $filledDates = CheckPoint::where('user_id', $user->id)
                 ->where(function ($query) use ($weekStart, $now) {
-                    $query->whereBetween('created_at', [$weekStart, $now])
-                        ->orWhereHas('items', fn($q) => $q->whereBetween('tanggal', [$weekStart->toDateString(), $now->toDateString()]));
+                    $query->whereBetween('created_at', [$weekStart, $now])->orWhereHas('items', fn($q) => $q->whereBetween('tanggal', [$weekStart->toDateString(), $now->toDateString()]));
                 })
                 ->with('items:id,check_point_id,tanggal')
                 ->get(['id', 'created_at'])
                 ->flatMap(fn($checkpoint) => $checkpoint->items->pluck('tanggal')->filter()->map(fn($date) => Carbon::parse($date)->toDateString()))
-                ->merge(CheckPoint::where('user_id', $user->id)->whereBetween('created_at', [$weekStart, $now])->pluck('created_at')->map->toDateString())
+                ->merge(
+                    CheckPoint::where('user_id', $user->id)
+                        ->whereBetween('created_at', [$weekStart, $now])
+                        ->pluck('created_at')
+                        ->map->toDateString(),
+                )
                 ->unique();
             $missingCheckpointDates = $dates->reject(fn($date) => $filledDates->contains($date->toDateString()));
         }
@@ -157,29 +151,23 @@ class DashboardController extends Controller
         $direksiRecapAvailable = $isDireksi && $recapService->isVisible($now);
         $hasUnreadInformation = $user->unreadNotifications()->exists();
         $showSlipNotification = $now->isLastOfMonth() || $now->day === 1;
-        $slipNotificationPeriod = $now->day === 1
-            ? $now->copy()->subMonth()->format('Y-m')
-            : $now->format('Y-m');
+        $slipNotificationPeriod = $now->day === 1 ? $now->copy()->subMonth()->format('Y-m') : $now->format('Y-m');
 
-        $pendingDireksiCheckpoints = $isDireksi
-            ? $this->pendingDireksiCheckpoints($now->copy()->startOfYear(), $now->copy()->endOfYear())
-            : collect();
+        $pendingDireksiCheckpoints = $isDireksi ? $this->pendingDireksiCheckpoints($now->copy()->startOfYear(), $now->copy()->endOfYear()) : collect();
 
         $rejectedCheckpoints = CheckPoint::with('items:id,check_point_id,tanggal,approve_status,note,pekerjaan_cp_id,input_manual')
             ->where('user_id', $user->id)
             ->latest('id')
             ->get(['id', 'created_at'])
             ->flatMap(function (CheckPoint $checkpoint) {
-                return $checkpoint->items
-                    ->where('approve_status', 'denied')
-                    ->map(function ($item) use ($checkpoint) {
-                        return (object) [
-                            'id' => $checkpoint->id,
-                            'date' => $item->tanggal?->format('Y-m-d') ?? optional($checkpoint->created_at)->format('Y-m-d'),
-                            'reason' => $item->note ?? 'Bukti pekerjaan perlu diperbaiki.',
-                            'job' => $item->pekerjaan_cp_id ?? $item->input_manual,
-                        ];
-                    });
+                return $checkpoint->items->where('approve_status', 'denied')->map(function ($item) use ($checkpoint) {
+                    return (object) [
+                        'id' => $checkpoint->id,
+                        'date' => $item->tanggal?->format('Y-m-d') ?? optional($checkpoint->created_at)->format('Y-m-d'),
+                        'reason' => $item->note ?? 'Bukti pekerjaan perlu diperbaiki.',
+                        'job' => $item->pekerjaan_cp_id ?? $item->input_manual,
+                    ];
+                });
             });
 
         $totcex = CheckPoint::whereBetween('created_at', [$startOfMonth, $endOfMonth])
@@ -191,13 +179,11 @@ class DashboardController extends Controller
         if ($absenP && $absenP->shift) {
             if ($absenP->shift->is_overnight) {
                 // Untuk shift lintas hari, hitung dari jam selesai shift kemarin
-                $shiftEndTime = Carbon::createFromFormat('Y-m-d H:i', $absenP->created_at->format('Y-m-d') . ' ' . $absenP->shift->jam_end)
-                    ->addDay(); // Tambah satu hari karena shiftnya lintas hari
+                $shiftEndTime = Carbon::createFromFormat('Y-m-d H:i', $absenP->created_at->format('Y-m-d') . ' ' . $absenP->shift->jam_end)->addDay(); // Tambah satu hari karena shiftnya lintas hari
                 $luweh1Dino = $shiftEndTime->diffInHours(Carbon::now()) <= 4;
             } else {
                 // Untuk shift reguler, hitung dari waktu absen dibuat
-                $luweh1Dino = Carbon::createFromFormat('Y-m-d, H:i:s', $absenP->created_at->format('Y-m-d, H:i:s'))
-                    ->diffInHours(Carbon::now()) <= 20;
+                $luweh1Dino = Carbon::createFromFormat('Y-m-d, H:i:s', $absenP->created_at->format('Y-m-d, H:i:s'))->diffInHours(Carbon::now()) <= 20;
             }
         }
 
@@ -205,31 +191,7 @@ class DashboardController extends Controller
         if (($user->jabatan?->code_jabatan ?? $user->divisi?->jabatan?->code_jabatan) === 'MITRA') {
             return view('mitra_view.index', ['mitra' => $this->mitraDashboardData($user)]);
         } else {
-            return view('dashboard', compact(
-                'absenP',
-                'hasRecentAbsensi',
-                'user',
-                'izin',
-                'hitungNews',
-                'cekAbsen',
-                'cex',
-                'cex2',
-                'totcex',
-                'lokasiMitra',
-                'warn',
-                'luweh1Dino',
-                'shouldTrackPulang',
-                'statusClass',
-                'statusMessage',
-                'kontrak',
-                'missingCheckpointDates',
-                'rejectedCheckpoints',
-                'pendingDireksiCheckpoints',
-                'direksiRecapAvailable',
-                'hasUnreadInformation',
-                'showSlipNotification',
-                'slipNotificationPeriod'
-            ))->with($this->dashboardViewContext($user, $kontrak));
+            return view('dashboard', compact('absenP', 'hasRecentAbsensi', 'user', 'izin', 'hitungNews', 'cekAbsen', 'cex', 'cex2', 'totcex', 'lokasiMitra', 'warn', 'luweh1Dino', 'shouldTrackPulang', 'statusClass', 'statusMessage', 'kontrak', 'missingCheckpointDates', 'rejectedCheckpoints', 'pendingDireksiCheckpoints', 'direksiRecapAvailable', 'hasUnreadInformation', 'showSlipNotification', 'slipNotificationPeriod'))->with($this->dashboardViewContext($user, $kontrak));
         }
     }
 
@@ -276,19 +238,21 @@ class DashboardController extends Controller
             ['key' => 'kehadiran', 'label' => 'Kehadiran', 'route' => 'absensi.index', 'icon' => 'ri-calendar-line', 'color' => 'emerald'],
             ['key' => 'data-rekap', 'label' => 'Data Rekap', 'route' => $rekapRoute, 'icon' => 'ri-database-line', 'color' => 'indigo', 'show' => $bisaLihatRekap],
             ['key' => 'izin', 'label' => 'Izin', 'route' => 'izin.create', 'icon' => 'ri-file-line', 'color' => 'blue'],
-            ['key' => 'kinerja', 'label' => 'Kinerja', 'route' => 'checkpoint-user.index', 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'show' => true, 'disabled' => $user->kerjasama_id != 1],
+            ['key' => 'kinerja', 'label' => 'Kinerja', 'route' => 'checkpoint-user.index', 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'show' =>  $user->kerjasama_id == 1 && !$isDireksi, 'disabled' => $user->kerjasama_id != 1],
+            ['key' => 'kinerja-direksi', 'label' => 'Kinerja', 'route' => 'direksi.cp.index', 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'show' => $isDireksi],
+            ['key' => 'perintah-kinerja-direksi', 'label' => 'Perintah Kerja', 'route' => 'direksi.work-order.index', 'icon' => 'ri-file-list-3-line', 'color' => 'rose', 'show' => $isDireksi],
             ['key' => 'rating', 'label' => 'Rating', 'route' => 'ratingSaya', 'params' => [$user->id], 'icon' => 'ri-star-line', 'color' => 'indigo', 'show' => !$isDireksi],
             ['key' => 'laporan', 'label' => 'Laporan', 'url' => 'https://laporan-sac.sac-po.com', 'icon' => 'ri-file-text-line', 'color' => 'sky', 'show' => !$isDireksi],
             ['key' => 'kontrak', 'label' => 'Pengajuan Kontrak', 'route' => 'form-kontrak-request', 'icon' => 'ri-file-add-line', 'color' => 'green', 'show' => $bisaAjukanKontrak && !$isDireksi],
-            ['key' => 'alquran', 'label' => "Al Qur'an", 'url' => 'https://baca-alquran.sac-po.com', 'icon' => 'ri-book-line', 'color' => 'amber'],
             ['key' => 'sppd', 'label' => 'SPPD', 'url' => 'https://sppd-online.sac-po.com/login', 'icon' => 'ri-road-map-line', 'color' => 'sky', 'show' => $isManajemen],
-        ])->filter(fn($menu) => $menu['show'] ?? true)->values();
+        ])
+            ->filter(fn($menu) => $menu['show'] ?? true)
+            ->values();
 
         $dashboardAddMenus = collect([
             ['key' => 'karyawan-direksi', 'label' => 'Karyawan', 'route' => 'direksi_user', 'icon' => 'ri-team-line', 'color' => 'blue', 'show' => $isDireksi],
             ['key' => 'absensi-direksi', 'label' => 'Absensi', 'route' => 'direksi_absensi', 'icon' => 'ri-calendar-line', 'color' => 'emerald', 'show' => $isDireksi],
             ['key' => 'izin-direksi', 'label' => 'Izin', 'route' => 'direksi_izin', 'icon' => 'ri-shield-user-line', 'color' => 'blue', 'show' => $isDireksi],
-            ['key' => 'kinerja-direksi', 'label' => 'Kinerja', 'route' => 'direksi.cp.index', 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'show' => $isDireksi],
             ['key' => 'kontrak-direksi', 'label' => 'Kontrak', 'route' => 'direksi-cekKontrak', 'icon' => 'ri-file-add-line', 'color' => 'green', 'show' => $isDireksi],
             ['key' => 'data-rekap', 'label' => 'Data Rekap', 'route' => 'manajemen_rekap', 'icon' => 'ri-database-line', 'color' => 'purple', 'show' => $isSPV],
             ['key' => 'slip-gaji-karyawan', 'label' => 'Slip Gaji Karyawan', 'route' => 'slip-karyawan', 'icon' => 'ri-file-text-line', 'color' => 'sky', 'show' => $isSPV],
@@ -308,14 +272,13 @@ class DashboardController extends Controller
             ['key' => 'data-rating-leader', 'label' => 'Data Rating', 'route' => $isCoCs ? 'leader-rating.index' : 'danru-rating.index', 'icon' => 'ri-star-line', 'color' => 'yellow', 'show' => $isCoCs || $isCoScr],
             ['key' => 'data-checklist-leader', 'label' => 'Data Checklist', 'route' => 'leader-checklist.index', 'icon' => 'ri-list-check', 'color' => 'indigo', 'show' => $isCoCs || $isCoScr],
             ['key' => 'data-slip-leader', 'label' => 'Slip Gaji Karyawan', 'route' => $isCoCs ? 'leader-slip' : 'danru-slip', 'icon' => 'ri-file-text-line', 'color' => 'sky', 'show' => $isCoCs || $isCoScr],
-        ])->filter(fn($menu) => $menu['show'] ?? true)->values();
+            ['key' => 'alquran', 'label' => "Al Qur'an", 'url' => 'https://baca-alquran.sac-po.com', 'icon' => 'ri-book-line', 'color' => 'amber'],
 
-        $historyMenus = collect([
-            ['label' => 'Kehadiran', 'url' => url('historyAbsensi'), 'icon' => 'ri-calendar-line', 'color' => 'emerald'],
-            ['label' => 'Izin', 'url' => route('izin.index'), 'icon' => 'ri-file-line', 'color' => 'blue'],
-            ['label' => 'Kinerja', 'url' => route('checkpoint-user.history'), 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'disabled' => $user->kerjasama_id != 1],
-            ['label' => 'Laporan', 'url' => 'https://laporan-sac.sac-po.com', 'icon' => 'ri-file-text-line', 'color' => 'sky'],
-        ]);
+        ])
+            ->filter(fn($menu) => $menu['show'] ?? true)
+            ->values();
+
+        $historyMenus = collect([['label' => 'Kehadiran', 'url' => url('historyAbsensi'), 'icon' => 'ri-calendar-line', 'color' => 'emerald'], ['label' => 'Izin', 'url' => route('izin.index'), 'icon' => 'ri-file-line', 'color' => 'blue'], ['label' => 'Kinerja', 'url' => route('checkpoint-user.history'), 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'disabled' => $user->kerjasama_id != 1], ['label' => 'Laporan', 'url' => 'https://laporan-sac.sac-po.com', 'icon' => 'ri-file-text-line', 'color' => 'sky']]);
 
         return compact('dashboardMenus', 'dashboardAddMenus', 'historyMenus', 'kerjasamaId', 'kontrak', 'routes', 'icons', 'absensiRoute', 'tampilkanAbsensi', 'bisaLihatMenuManajemen', 'bisaLihatMenuSlip', 'isMitra', 'isLeader', 'isCoCs', 'isCoScr', 'isSPVW', 'isManajemen', 'isAdmin', 'isSPV', 'isDireksi', 'directJabatan', 'jabatanCode') + ['jabatan' => $jabatanCode];
     }
@@ -327,12 +290,7 @@ class DashboardController extends Controller
     {
         return CheckPoint::query()
             ->select(['id', 'user_id', 'created_at'])
-            ->with([
-                'user:id,nama_lengkap',
-                'items' => fn($query) => $query
-                    ->select(['id', 'check_point_id', 'tanggal', 'approve_status', 'pekerjaan_cp_id', 'input_manual'])
-                    ->where('approve_status', 'proccess'),
-            ])
+            ->with(['user:id,nama_lengkap', 'items' => fn($query) => $query->select(['id', 'check_point_id', 'tanggal', 'approve_status', 'pekerjaan_cp_id', 'input_manual'])->where('approve_status', 'proccess')])
             ->where('type_check', 'dikerjakan')
             ->whereBetween('created_at', [$start, $end])
             ->whereHas('items', fn($query) => $query->where('approve_status', 'proccess'))
@@ -372,24 +330,15 @@ class DashboardController extends Controller
         $todayStart = $now->copy()->startOfDay();
         $monthStart = $now->copy()->startOfMonth();
 
-        $totalPersonel = User::query()
-            ->where('kerjasama_id', $kerjasamaId)
-            ->whereNotIn('nama_lengkap', User::PLACEHOLDER_ACCOUNT_NAMES)
-            ->count();
+        $totalPersonel = User::query()->where('kerjasama_id', $kerjasamaId)->whereNotIn('nama_lengkap', User::PLACEHOLDER_ACCOUNT_NAMES)->count();
 
         $absensiQuery = Absensi::query()->where('kerjasama_id', $kerjasamaId);
 
-        $hadirIds = (clone $absensiQuery)
-            ->where('created_at', '>=', $todayStart)
-            ->distinct()
-            ->pluck('user_id');
+        $hadirIds = (clone $absensiQuery)->where('created_at', '>=', $todayStart)->distinct()->pluck('user_id');
         $hadirHariIni = $hadirIds->count();
 
         $hadirKemarin = (clone $absensiQuery)
-            ->whereBetween('created_at', [
-                $now->copy()->subDay()->startOfDay(),
-                $now->copy()->subDay()->endOfDay(),
-            ])
+            ->whereBetween('created_at', [$now->copy()->subDay()->startOfDay(), $now->copy()->subDay()->endOfDay()])
             ->distinct()
             ->count('user_id');
 
@@ -456,16 +405,9 @@ class DashboardController extends Controller
             'bulanan' => $this->lengkapiSeriGrafik($bulanan, $totalPersonel),
         ];
 
-        $izinMenunggu = Izin::query()
-            ->where('kerjasama_id', $kerjasamaId)
-            ->where('approve_status', 'process')
-            ->count();
+        $izinMenunggu = Izin::query()->where('kerjasama_id', $kerjasamaId)->where('approve_status', 'process')->count();
 
-        $lemburBerjalan = Lembur::query()
-            ->where('kerjasama_id', $kerjasamaId)
-            ->whereNull('jam_selesai')
-            ->where('created_at', '>=', $todayStart)
-            ->count();
+        $lemburBerjalan = Lembur::query()->where('kerjasama_id', $kerjasamaId)->whereNull('jam_selesai')->where('created_at', '>=', $todayStart)->count();
 
         $izinHarian = Izin::query()
             ->where('kerjasama_id', $kerjasamaId)
@@ -481,17 +423,9 @@ class DashboardController extends Controller
         }
         $puncakPengajuan = max(1, max($seriPengajuan));
 
-        $izinHariIni = Izin::query()
-            ->where('kerjasama_id', $kerjasamaId)
-            ->where('created_at', '>=', $todayStart)
-            ->distinct()
-            ->count('user_id');
+        $izinHariIni = Izin::query()->where('kerjasama_id', $kerjasamaId)->where('created_at', '>=', $todayStart)->distinct()->count('user_id');
 
-        $terlambatHariIni = (clone $absensiQuery)
-            ->where('created_at', '>=', $todayStart)
-            ->where('keterangan', 'telat')
-            ->distinct()
-            ->count('user_id');
+        $terlambatHariIni = (clone $absensiQuery)->where('created_at', '>=', $todayStart)->where('keterangan', 'telat')->distinct()->count('user_id');
 
         $tepatWaktu = max($hadirHariIni - $terlambatHariIni, 0);
         $belumAbsen = max($totalPersonel - $hadirHariIni - $izinHariIni, 0);
@@ -531,22 +465,20 @@ class DashboardController extends Controller
             ->get(['id', 'user_id', 'created_at'])
             ->unique('user_id')
             ->take(5)
-            ->map(fn(Absensi $absen) => [
-                'nama' => $absen->user?->nama_lengkap ?? '-',
-                'jam' => optional($absen->created_at)->format('H:i'),
-            ])
+            ->map(
+                fn(Absensi $absen) => [
+                    'nama' => $absen->user?->nama_lengkap ?? '-',
+                    'jam' => optional($absen->created_at)->format('H:i'),
+                ],
+            )
             ->values();
 
-        $totalAbsensiBulanIni = (clone $absensiQuery)
-            ->whereBetween('created_at', [$monthStart, $now])
-            ->count();
+        $totalAbsensiBulanIni = (clone $absensiQuery)->whereBetween('created_at', [$monthStart, $now])->count();
         $telatBulanIni = (clone $absensiQuery)
             ->whereBetween('created_at', [$monthStart, $now])
             ->where('keterangan', 'telat')
             ->count();
-        $tingkatDisiplin = $totalAbsensiBulanIni > 0
-            ? round((1 - ($telatBulanIni / $totalAbsensiBulanIni)) * 100, 1)
-            : null;
+        $tingkatDisiplin = $totalAbsensiBulanIni > 0 ? round((1 - $telatBulanIni / $totalAbsensiBulanIni) * 100, 1) : null;
 
         $menitLembur = Lembur::query()
             ->where('kerjasama_id', $kerjasamaId)
@@ -593,10 +525,7 @@ class DashboardController extends Controller
             'terlambatHariIni' => $terlambatHariIni,
             'seri' => $seri,
             'seriPengajuan' => $seriPengajuan,
-            'persenPengajuan' => array_map(
-                fn(int $jumlah) => (int) round(($jumlah / $puncakPengajuan) * 100),
-                $seriPengajuan
-            ),
+            'persenPengajuan' => array_map(fn(int $jumlah) => (int) round(($jumlah / $puncakPengajuan) * 100), $seriPengajuan),
             'distribusi' => $distribusi,
             'personelTerbaru' => $personelTerbaru,
             'ringkasan' => [
@@ -664,19 +593,19 @@ class DashboardController extends Controller
         $date = Carbon::now()->format('d-m-Y');
 
         $response = Http::withHeaders([
-            'Accept-Encoding' => ''
+            'Accept-Encoding' => '',
         ])->get("https://api.aladhan.com/v1/timings/{$date}", [
-            'latitude'                 => $lat,
-            'longitude'                => $lon,
-            'method'                   => '3',
-            'shafaq'                   => 'general',
-            'tune'                     => '5,3,5,7,9,-1,0,8,-6', // %2C otomatis di-encode oleh Laravel menjadi koma
-            'school'                   => '0',
-            'midnightMode'             => '0',
-            'timezonestring'           => '', // Kosongkan agar API mendeteksi timezone otomatis berdasarkan koordinat GPS user
+            'latitude' => $lat,
+            'longitude' => $lon,
+            'method' => '3',
+            'shafaq' => 'general',
+            'tune' => '5,3,5,7,9,-1,0,8,-6', // %2C otomatis di-encode oleh Laravel menjadi koma
+            'school' => '0',
+            'midnightMode' => '0',
+            'timezonestring' => '', // Kosongkan agar API mendeteksi timezone otomatis berdasarkan koordinat GPS user
             'latitudeAdjustmentMethod' => '1',
-            'calendarMethod'           => 'UAQ',
-            'iso8601'                  => 'false'
+            'calendarMethod' => 'UAQ',
+            'iso8601' => 'false',
         ]);
 
         if ($response->successful()) {
@@ -688,26 +617,26 @@ class DashboardController extends Controller
             $now = Carbon::now($timezone);
 
             // 3. Konversi string jam sholat menjadi objek Carbon penuh
-            $subuh   = Carbon::createFromFormat('H:i', $timings['Fajr'], $timezone);
-            $zuhur   = Carbon::createFromFormat('H:i', $timings['Dhuhr'], $timezone);
-            $ashar   = Carbon::createFromFormat('H:i', $timings['Asr'], $timezone);
+            $subuh = Carbon::createFromFormat('H:i', $timings['Fajr'], $timezone);
+            $zuhur = Carbon::createFromFormat('H:i', $timings['Dhuhr'], $timezone);
+            $ashar = Carbon::createFromFormat('H:i', $timings['Asr'], $timezone);
             $maghrib = Carbon::createFromFormat('H:i', $timings['Maghrib'], $timezone);
-            $isya    = Carbon::createFromFormat('H:i', $timings['Isha'], $timezone);
+            $isya = Carbon::createFromFormat('H:i', $timings['Isha'], $timezone);
 
             // 4. Logika penentuan nama waktu sholat dengan gap 15 menit sebelum waktu berikutnya
-            $subuhMulai   = $subuh->copy()->subMinutes(10);
+            $subuhMulai = $subuh->copy()->subMinutes(10);
             $subuhSelesai = $subuh->copy()->addMinutes(90);
 
-            $zuhurMulai   = $zuhur->copy()->subMinutes(10);
+            $zuhurMulai = $zuhur->copy()->subMinutes(10);
             $zuhurSelesai = $zuhur->copy()->addMinutes(90);
 
-            $asharMulai   = $ashar->copy()->subMinutes(10);
+            $asharMulai = $ashar->copy()->subMinutes(10);
             $asharSelesai = $ashar->copy()->addMinutes(90);
 
-            $maghribMulai   = $maghrib->copy()->subMinutes(10);
+            $maghribMulai = $maghrib->copy()->subMinutes(10);
             $maghribSelesai = $maghrib->copy()->addMinutes(45);
 
-            $isyaMulai   = $isya->copy()->subMinutes(10);
+            $isyaMulai = $isya->copy()->subMinutes(10);
             $isyaSelesai = $isya->copy()->addMinutes(120);
 
             $sholatSekarang = null;
@@ -726,7 +655,7 @@ class DashboardController extends Controller
 
             // 5. Hanya mengembalikan nama waktu sholat saja
             return response()->json([
-                'sholat_sekarang' => $sholatSekarang ?? 'kosong'
+                'sholat_sekarang' => $sholatSekarang ?? 'kosong',
             ]);
         }
 

@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\CheckPoint;
+use App\Models\WorkOrder;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -50,6 +51,9 @@ class CheckPointCalendarService
                 'date' => $date->copy(),
                 'hasData' => $maps['records']->has($key),
                 'recordId' => $maps['records']->get($key),
+                'hasWorkOrder' => $maps['workOrders']->has($key),
+                'workOrderId' => $maps['workOrders']->get($key),
+                'workOrderComplete' => $maps['completedWorkOrders']->get($key, false),
                 'accepted' => $counts['accept'] > 0,
                 'rejected' => $counts['denied'] > 0,
                 'hasNote' => $maps['notes']->has($key),
@@ -117,6 +121,13 @@ class CheckPointCalendarService
         $records = collect();
         $counts = collect();
         $notes = collect();
+        $workOrders = WorkOrder::query()
+            ->where('user_id', $userId)
+            ->whereBetween('tanggal', [$start->toDateString(), $end->toDateString()])
+            ->orderBy('id')
+            ->get(['id', 'tanggal', 'has_complete'])
+            ->keyBy(fn (WorkOrder $order): string => $order->tanggal->toDateString());
+        $completedWorkOrders = $workOrders->map(fn (WorkOrder $order): bool => (bool) $order->has_complete);
 
         // Select only the columns the calendar consumes; items are eager
         // loaded so this stays at two queries no matter how many batches exist.
@@ -130,10 +141,14 @@ class CheckPointCalendarService
                     ->orWhereHas('participants', fn ($participants) => $participants->whereKey($userId));
             })
             ->where(function ($query) use ($start, $end): void {
-                $query->whereBetween('created_at', [
-                    $start->copy()->startOfDay(),
-                    $end->copy()->endOfDay(),
-                ])->orWhereHas('items', function ($items) use ($start, $end): void {
+                $query->where(function ($emptyBatch) use ($start, $end): void {
+                    $emptyBatch
+                        ->whereBetween('created_at', [
+                            $start->copy()->startOfDay(),
+                            $end->copy()->endOfDay(),
+                        ])
+                        ->whereDoesntHave('items');
+                })->orWhereHas('items', function ($items) use ($start, $end): void {
                     $items->whereBetween('tanggal', [
                         $start->toDateString(),
                         $end->toDateString(),
@@ -179,7 +194,13 @@ class CheckPointCalendarService
                 }
             });
 
-        return ['records' => $records, 'counts' => $counts, 'notes' => $notes];
+        return [
+            'records' => $records,
+            'counts' => $counts,
+            'notes' => $notes,
+            'workOrders' => $workOrders->map->id,
+            'completedWorkOrders' => $completedWorkOrders,
+        ];
     }
 
     private function cacheKey(int $userId): string

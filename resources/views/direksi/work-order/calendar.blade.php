@@ -1,9 +1,9 @@
 <x-app-layout>
 
-    <div class="mx-auto w-full max-w-5xl space-y-4 px-2 sm:px-3 lg:px-4">
+    <div class="mx-auto w-full max-w-5xl space-y-4 px-2 sm:px-3 lg:px-4 pt-10">
 
         {{-- Header --}}
-        <section class="mt-10 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
+        <section class="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
 
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
 

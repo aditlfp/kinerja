@@ -92,7 +92,7 @@
             position: absolute;
             inset: 0;
             background-image:
-                linear-gradient(to right, rgba(12, 16, 23, .05) 1px, transparent 1px),
+                linear-gradient(to right, rgba(0, 94, 255, 0.05) 1px, transparent 1px),
                 linear-gradient(to bottom, rgba(12, 16, 23, .05) 1px, transparent 1px);
             background-size: 84px 84px;
             -webkit-mask-image: radial-gradient(70% 60% at 30% 20%, #000 0%, transparent 78%);

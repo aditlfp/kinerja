@@ -7,6 +7,10 @@
             <i class="ri-chat-3-fill text-[10px] opacity-90" title="Ada catatan evaluasi"
                 aria-label="Ada catatan evaluasi"></i>
         @endif
+        @if ($item['hasWorkOrder'] ?? false)
+            <i class="ri-clipboard-line text-[10px] text-amber-600" title="Ada perintah kerja"
+                aria-label="Ada perintah kerja"></i>
+        @endif
         <i class="ri-pushpin-line {{ $date->isToday() ? '' : 'hidden' }}"></i>
     </span>
 </span>
@@ -14,6 +18,13 @@
 @if ($item['hasData'])
 
     <x-checkpoint-status-row :counts="$item['counts']" :has-data="$item['hasData']" size="md" />
+
+@elseif ($item['hasWorkOrder'] ?? false)
+
+    <span class="flex items-center gap-1 text-[9px] font-semibold text-amber-700 sm:text-[10px] md:text-xs">
+        <i class="ri-clipboard-line" title="Ada perintah kerja"></i>
+        <span class="hidden sm:inline">Perintah kerja</span>
+    </span>
 
 @elseif ($date->isWeekend())
 

@@ -116,9 +116,10 @@ class CheckPointController extends Controller
             ? WorkOrder::with(['creator', 'images'])->findOrFail($request->integer('work_order'))
             : null;
 
-        $selectedDate = $workOrder?->tanggal
-            ? Carbon::parse($workOrder->tanggal)->format('Y-m-d')
-            : $request->input('tanggal', Carbon::today()->format('Y-m-d'));
+        $selectedDate = $request->input(
+            'tanggal',
+            $workOrder?->tanggal?->format('Y-m-d') ?? Carbon::today()->format('Y-m-d'),
+        );
 
         if ($denied = $this->reportWindow->rejectDate($selectedDate)) {
             return $denied;
