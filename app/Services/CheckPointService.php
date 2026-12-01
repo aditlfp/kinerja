@@ -6,6 +6,7 @@ use App\Models\CheckPoint;
 use App\Models\WorkOrder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class CheckPointService
 {
@@ -13,6 +14,17 @@ class CheckPointService
 
     public function store(array $data, Request $request): CheckPoint
     {
+        $dates = collect((array) $request->input('tanggal', []))
+            ->filter(fn ($date): bool => is_string($date) && $date !== '')
+            ->unique()
+            ->values();
+
+        if ($dates->count() > 1) {
+            throw ValidationException::withMessages([
+                'tanggal' => 'Semua pekerjaan harus menggunakan tanggal yang sama.',
+            ]);
+        }
+
         return DB::transaction(function () use ($data, $request): CheckPoint {
             $checkpoint = null;
             if ($request->input('work_mode') === 'shared' && (int) $data['divisi_id'] === 3) {

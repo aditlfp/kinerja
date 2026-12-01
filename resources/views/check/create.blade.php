@@ -104,7 +104,7 @@
                                 </div>
                             @endif
                             <label class="label py-0"><span class="label-text font-semibold">Tanggal pekerjaan</span></label>
-                            <input class="input input-bordered mt-2 w-full bg-white font-semibold" type="date" name="tanggal[]" value="{{ $selectedDate }}" readonly>
+                            <input class="input input-bordered mt-2 w-full bg-white font-semibold" type="date" value="{{ $selectedDate }}" readonly>
                         </div>
 
                         @if ($sharedCheckpoints->isNotEmpty())

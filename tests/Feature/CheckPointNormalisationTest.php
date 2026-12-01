@@ -397,8 +397,7 @@ class CheckPointNormalisationTest extends TestCase
     }
 
     /**
-     * End-to-end create: the browser posts stable-index arrays and the
-     * controller must persist one item per row with its own photos.
+     * End-to-end create: every row uses the selected checkpoint date.
      */
     public function test_store_via_http_persists_items_and_photos(): void
     {
@@ -420,7 +419,7 @@ class CheckPointNormalisationTest extends TestCase
             'pekerjaan_id' => [0 => '1', 1 => 'manual'],
             'input_manual' => [1 => 'Bersih-bersih'],
             'deskripsi' => [0 => 'Deskripsi A', 1 => 'Deskripsi B'],
-            'tanggal' => [0 => '2026-10-05', 1 => '2026-10-06'],
+            'tanggal' => [0 => '2026-10-05', 1 => '2026-10-05'],
             'approve_status' => [0 => 'proccess', 1 => 'proccess'],
             'img' => [0 => $photos],
         ])->assertRedirect();
@@ -436,6 +435,25 @@ class CheckPointNormalisationTest extends TestCase
         $this->assertSame(4, $first->images->count(), 'four photos on one job must survive');
         $this->assertNull($second->pekerjaan_cp_id);
         $this->assertSame('Bersih-bersih', $second->input_manual);
+        $this->assertSame('2026-10-05', $first->tanggal->format('Y-m-d'));
+        $this->assertSame('2026-10-05', $second->tanggal->format('Y-m-d'));
+    }
+
+    /** Mixed dates are rejected instead of producing a split checkpoint. */
+    public function test_store_rejects_mixed_item_dates(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user);
+
+        $this->post(route('checkpoint-user.store'), [
+            'user_id' => $user->id,
+            'divisi_id' => 1,
+            'pekerjaan_id' => [0 => '1', 1 => '2'],
+            'deskripsi' => [0 => 'A', 1 => 'B'],
+            'tanggal' => [0 => '2026-11-30', 1 => '2026-12-01'],
+        ])->assertRedirect();
+
+        $this->assertDatabaseCount('check_point_items', 0);
     }
 
     /** The cascade removes children instead of leaving orphan rows. */

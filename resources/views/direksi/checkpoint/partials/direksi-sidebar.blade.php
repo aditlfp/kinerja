@@ -40,7 +40,7 @@
         'route' => $isMcs ? 'mcs.work-order.index' : 'direksi.work-order.index',
         'active' => $isMcs ? 'mcs.work-order.*' : 'direksi.work-order.*',
         'icon' => 'ri-file-list-3-line',
-        'label' => 'Work Order',
+        'label' => 'Perintah Kerja',
     ];
 @endphp
 

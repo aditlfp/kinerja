@@ -174,6 +174,8 @@
                         $state = 'border-transparent bg-sky-500 text-white';
                     } elseif ($item['hasData']) {
                         $state = 'border-transparent bg-emerald-500 text-white';
+                    } elseif ($item['hasWorkOrder'] ?? false) {
+                        $state = 'border-amber-300 bg-amber-50 text-amber-900';
                     } else {
                         $state = 'border-slate-200 bg-white text-slate-700';
                     }
@@ -196,7 +198,10 @@
                     } else {
                         $cellHref = $reportLocked
                             ? null
-                            : route('checkpoint-user.create', ['tanggal' => $date->format('Y-m-d')]);
+                            : route('checkpoint-user.create', array_filter([
+                                'tanggal' => $date->format('Y-m-d'),
+                                'work_order' => $item['workOrderId'] ?? null,
+                            ]));
                     }
 
                     $cellClass =

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CheckPoint;
 use App\Models\User;
+use App\Models\WorkOrder;
 use App\Services\CheckPointCalendarService;
 use Carbon\Carbon;
 use Illuminate\Database\Schema\Blueprint;
@@ -104,6 +105,26 @@ class CheckPointCalendarTest extends TestCase
         ]);
     }
 
+    public function test_work_order_appears_on_its_date(): void
+    {
+        $user = $this->user();
+        WorkOrder::create([
+            'user_id' => $user->id,
+            'tanggal' => '2026-11-30',
+            'deskripsi' => 'Pekerjaan terjadwal',
+            'has_complete' => false,
+        ]);
+
+        $calendar = app(CheckPointCalendarService::class)->forMonth($user->id, Carbon::parse('2026-11-01'), Carbon::parse('2026-11-30'));
+        $day = $calendar->firstWhere(fn ($row) => $row['date']->toDateString() === '2026-11-30');
+        $nextDay = $calendar->firstWhere(fn ($row) => $row['date']->toDateString() === '2026-11-29');
+
+        $this->assertTrue($day['hasWorkOrder']);
+        $this->assertFalse($day['hasData']);
+        $this->assertFalse($day['workOrderComplete']);
+        $this->assertFalse($nextDay['hasWorkOrder']);
+    }
+
     public function test_a_day_with_an_accepted_item_is_flagged_accepted(): void
     {
         $userId = $this->user()->id;
@@ -145,6 +166,23 @@ class CheckPointCalendarTest extends TestCase
         $this->assertNotNull($day);
         $this->assertTrue($day['hasData']);
         $this->assertSame($checkpoint->id, $day['recordId']);
+    }
+
+    public function test_calendar_does_not_fallback_to_created_date_when_items_are_outside_month(): void
+    {
+        $userId = $this->user()->id;
+        $checkpoint = CheckPoint::create(['user_id' => $userId, 'type_check' => 'dikerjakan']);
+        $checkpoint->forceFill([
+            'created_at' => Carbon::parse('2026-12-01'),
+            'updated_at' => Carbon::parse('2026-12-01'),
+        ])->saveQuietly();
+        $checkpoint->items()->create(['tanggal' => '2026-11-30', 'approve_status' => 'proccess']);
+
+        $calendar = app(CheckPointCalendarService::class)->forMonth($userId, Carbon::parse('2026-12-01'), Carbon::parse('2026-12-31'));
+        $day = $calendar->firstWhere(fn ($row) => $row['date']->toDateString() === '2026-12-01');
+
+        $this->assertFalse($day['hasData']);
+        $this->assertNull($day['recordId']);
     }
 
     public function test_calendar_ignores_items_outside_requested_month(): void

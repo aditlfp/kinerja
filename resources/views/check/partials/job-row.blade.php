@@ -121,5 +121,5 @@
         placeholder="Jelaskan pekerjaan yang dilakukan"></textarea>
     <input class="approve-input" type="hidden" name="approve_status[]" value="proccess">
     <input class="tanggal-input" type="hidden" name="tanggal[]"
-        value="{{ $workOrder?->tanggal ? \Carbon\Carbon::parse($workOrder->tanggal)->format('Y-m-d') : $selectedDate }}">
+        value="{{ $selectedDate }}">
 </div>
