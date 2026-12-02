@@ -356,7 +356,7 @@
                             <input type="hidden" id="lat" name="lat_user" value=""
                                 class="hidden lat_user" />
                             <input type="hidden" id="long" name="long_user" value=""
-                                class="hidden long_user" />
+                                class="hidden long_user bg-rose-200" />
 
                             <input type="hidden" id="lat_mitra" name="lat_mitra" value="{{ $harLok->latitude }}"
                                 class="hidden" />
