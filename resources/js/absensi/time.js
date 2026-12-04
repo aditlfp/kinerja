@@ -39,7 +39,7 @@ export function initAbsensiTime(config) {
         } else if (kerIdValue == 11) {
             value = jadi < -15 ? "telat" : "masuk";
         } else {
-            value = jadi < -30 ? "telat" : "masuk";
+            value = jadi < -5 ? "telat" : "masuk";
         }
 
         $('#keterangan').val(value);
