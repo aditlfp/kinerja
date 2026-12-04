@@ -294,6 +294,7 @@ Route::middleware(['auth', 'mitra'])->group(function () {
 // untuk SPV
 Route::middleware(['auth', 'spv', 'apdt'])->group(function () {
     Route::get('/SPV/spv-absensi', [MainController::class, 'indexAbsen'])->name('spv_absensi');
+    Route::get('/SPV/check-koordinat/{id}', [AbsensiController::class, 'showLocation'])->name('spv.absen.map');
     Route::get('/SPV/spv-laporan', [MainController::class, 'indexLaporan'])->name('spv_laporan');
     Route::get('/SPV/spv-lembur', [MainController::class, 'indexLembur'])->name('spv_lembur');
     Route::get('/SPV/spv-user', [MainController::class, 'indexUser'])->name('spv_user');
@@ -335,6 +336,7 @@ Route::middleware(['auth', 'apdt'])->group(function () {
     });
 
     Route::get('/Management/spv-absensi', [MainController::class, 'indexAbsen'])->name('manajemen_absensi');
+    Route::get('/Management/check-koordinat/{id}', [AbsensiController::class, 'showLocation'])->name('manajemen.absen.map');
     Route::get('/Management/spv-laporan', [MainController::class, 'indexLaporan'])->name('manajemen_laporan');
     Route::get('/Management/spv-lembur', [MainController::class, 'indexLembur'])->name('manajemen_lembur');
     Route::get('/Management/spv-user', [MainController::class, 'indexUser'])->name('manajemen_user');

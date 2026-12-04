@@ -204,7 +204,7 @@ class DashboardController extends Controller
         $isSPVW = $jabatanCode === 'SPV-W';
         $isManajemen = $user->kerjasama_id === 1;
         $isAdmin = $user->role_id === 2;
-        $isSPV = in_array($jabatanId, [4, 14], true);
+        $isSPV = in_array($jabatanId, [4, 14, 3], true);
         $isCoCs = $jabatanCode === 'CO-CS';
         $isCoScr = $jabatanCode === 'CO-SCR';
         $isLeader = $jabatanCode === 'LEADER';

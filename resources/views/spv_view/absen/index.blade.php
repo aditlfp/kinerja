@@ -1,161 +1,150 @@
 <x-app-layout>
-    <x-main-div>
-        <div class="py-10 sm:mx-10">
-            <p class="text-center text-lg sm:text-2xl uppercase font-bold ">Riwayat Absensi Karyawan</p>
-            <div class="flex flex-col items-center mx-2 my-2 sm:justify-center justify-start">
-                <div class="flex justify-center sm:justify-between items-center my-5">
-                    <div class="flex flex-col sm:flex-row w-full gap-2 sm:gap-5 items-center justify-center sm:justify-between">
-                        <div class="bg-slate-100 rounded-md p-5 mx-5 w-full">
-                            @php
-                                $now = Carbon\Carbon::now()->format('Y-m');
-                                $defaultMonth = $filter ?? $now;
-                                $isMitra = Auth::user()->divisi->jabatan->code_jabatan === 'MITRA';
-                                $isCoScr = Auth::user()->divisi->jabatan->code_jabatan === 'CO-SCR';
-                                $isDireksi = Auth::user()->devisi_id == 18;
-                            @endphp
-                            <form action="#" method="GET" class="sm:flex sm:justify-start gap-2 w-full">
-                                <div class="flex flex-col items-center justify-center gap-2 w-full">
-                                    <select name="mitra" class="select select-bordered text-black text-xs w-full">
-                                        <option disabled selected>~Pilih Mitra~</option>
-                                        @forelse($mitra as $i)
-                                            <option value="{{ $i->id }}" {{ $filterMitra == $i->id ? 'selected' : '' }}>{{ $i->client->name }}</option>
-                                        @empty
-                                            <option disabled>~Mitra Kosong~</option>
-                                        @endforelse
-                                    </select>
-                                    <input type="month" name="search" id="search" value="{{ $defaultMonth }}" max="{{ $now }}" placeholder="pilih bulan..." class="input input-bordered w-full text-sm" />
-                                </div>
-                                <div class="flex justify-end mt-2">
-                                    <button type="submit" class="btn btn-info w-full h-full">FILTER</button>
-                                </div>
-                            </form>
-                        </div>
-                
-                        <div class="flex items-center mt-5">
-                            <x-search />
-                        </div>
-                    </div>
-                </div>
+    @php
+        $now = Carbon\Carbon::now()->format('Y-m');
+        $defaultMonth = $filter ?? $now;
+        $backRoute = route('dashboard.index');
+        $mapRoute = request()->routeIs('manajemen_absensi') ? 'manajemen.absen.map' : 'spv.absen.map';
+    @endphp
+     <div class="pt-5 bg-transparent ring-0 shadow-none"></div>
+    <div class="min-h-screen max-w-[100vw] rounded-md overflow-x-hidden bg-slate-50 px-4 py-5 text-slate-800 sm:px-6">
+        <div class="mx-auto w-full max-w-7xl">
+            <div class="mb-6 flex items-center justify-between gap-3">
+                <a href="{{ $backRoute }}">
+                    <img src="{{ URL::asset('logo/logo_kinerja.png') }}" alt="Logo Kinerja" class="h-auto w-24 sm:w-32">
+                </a>
+                <p class="flex items-center gap-2 text-sm font-black text-slate-500 sm:text-lg">
+                    <i class="ri-calendar-check-line"></i> Riwayat Absensi
+                </p>
+            </div>
 
-                <div class="overflow-x-auto w-full md:overflow-hidden mx-2 sm:mx-10">
-                    <table id="searchTable" class="table table-xs table-zebra sm:table-md text-xs bg-slate-50 font-semibold sm:text-md ">
-                        <thead>
-							<tr class="text-center">
-								<th class="p-1 py-2 bg-slate-300 rounded-tl-2xl">#</th>
-								<th class="p-1 py-2 bg-slate-300" style="padding-left: 2rem; padding-right: 2rem;">Foto</th>
-                                <th class="p-1 py-2 bg-slate-300">Nama</th>
-								<th class="p-1 py-2 bg-slate-300" style="padding-left: 3rem; padding-right: 3rem;">Shift</th>
-								<th class="p-1 py-2 bg-slate-300">Penempatan</th>
-								<th class="p-1 py-2 bg-slate-300" style="padding-left: 1.5rem; padding-right: 1.5rem;">Tanggal</th>
-								<th class="p-1 py-2 bg-slate-300 px-5">Masuk - pulang</th>
-							    <th class="p-1 py-2 bg-slate-300">Keterangan</th>
-							    <th class="p-1 py-2 bg-slate-300 rounded-tr-2xl">Lokasi Absen</th>
-							</tr>
-						</thead>
-                        <tbody>
-                            @php
-                                $n = 1;
-                            @endphp
-                            @forelse ($absen as $i)
-                            <tr>
-                                <td class="p-1 ">{{ $n++ }}.</td>
-                                @if ($i->image == 'no-image.jpg')
-									<td>
-										<x-no-img />
-									</td>
-								@elseif(Storage::disk('public')->exists('images/' . $i->image))
-									<td><img  class="lazy lazy-image rounded-md" loading="lazy" src="{{ asset('storage/images/' . $i->image) }}" data-src="{{ asset('storage/images/' . $i->image) }}" alt="" srcset="" width="120px"></td>
-								@else
-								    <td>
-										<x-no-img />
-									</td>
-								@endif
-                                <td class="p-1  wrap-break-word whitespace-pre-wrap">{{ ucwords(strtolower($i->user->nama_lengkap)) }}</td>
-                                <td class="p-1 text-center">{{ $i->shift?->shift_name }}, <br> {{ $i->shift?->jam_start }} - {{ Carbon\Carbon::parse($i->shift?->jam_end)->subHour(1)->format('H:i') }}</td>
-								<td class="p-1">
-                                    {{ $i->kerjasama->client->panggilan }}
-								</td>
-                                <td class="p-1 text-center"><p>{{ $i->tanggal_absen }}</p></td>
-                                <td class="p-1 ">
-                                    <span class="flex flex-col justify-center text-center">
-                                        <span>{{ $i->absensi_type_masuk }}</span>
-                                        <span> - </span>
-                                        @if($i->absensi_type_pulang == null)
-                                            <span class="text-red-500 font-semibold capitalize">kosong</span>
-                                        @elseif($i->absensi_type_pulang == 'Tidak Absen Pulang')
-                                            <span class="text-yellow-500 font-semibold capitalize">{{ $i->absensi_type_pulang }}</span>
-                                        @else
-                                            {{ $i->absensi_type_pulang }}
-                                        @endif
-                                    </span>
-                                </td>
-                                @php
-                                    $jamAbs = $i->absensi_type_masuk ?? '00:00:00';
-                                    $jamStr = $i->shift?->jam_start ?? '00:00:00';
-                                
-                                    // Determine time format
-                                    $formatAbs = strlen($jamAbs) === 5 ? 'H:i' : 'H:i:s';
-                                    $formatStr = strlen($jamStr) === 5 ? 'H:i' : 'H:i:s';
-                                
-                                    // Parse times using Carbon
-                                    $jAbs = Carbon\Carbon::createFromFormat($formatAbs, $jamAbs);
-                                    $jJad = Carbon\Carbon::createFromFormat($formatStr, $jamStr);
-                                
-                                    // Calculate the difference
-                                    $jDiff = $jAbs->diff($jJad);
-                                
-                                    // Build readable difference
-                                    $diffHasil = '';
-                                    if ($jDiff->h > 0) {
-                                        $diffHasil .= $jDiff->format('%h Jam ');
-                                    }
-                                    if ($jDiff->i > 0) {
-                                        $diffHasil .= $jDiff->format('%i Menit ');
-                                    }
-                                    if ($jDiff->s > 0) {
-                                        $diffHasil .= $jDiff->format('%s Detik');
-                                    }
-                                
-                                    $diffHasil = trim($diffHasil);
-                                @endphp
-                                <td>
-                                    <div class="flex justify-center items-center">
-                                        @if ($i->keterangan == 'masuk')
-                                        <span class=" badge badge-success gap-2 overflow-hidden">{{ $i->keterangan }}</span> 
-                                        @elseif($i->keterangan == 'telat')
-                                        <span class="badge badge-error rounded-md gap-2 overflow-hidden text-center text-xs" style="height: 50pt; width: 60pt;">Terlambat,<br>{{ $diffHasil }}</span>
-                                        @else
-                                        <span class="badge badge-warning gap-2 overflow-hidden">{{ $i->keterangan }}</span>
-                                        @endif
-                                    </div>
-                                </td>
-                                <td class="overflow-hidden">
-                                    <a href="{{ route('mitra-lihatMap', $i->id) }}" class="btn btn-sm btn-info text-xs overflow-hidden">Lihat Koordinat</a>
-                                </td>
-                            </tr>
+            <div class="mb-5 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <p class="border-l-4 border-sky-500 pl-3 text-lg font-black uppercase sm:text-xl">Riwayat Absensi Karyawan</p>
+                    <p class="mt-2 pl-4 text-sm text-slate-500">Pantau kehadiran berdasarkan periode dan penempatan.</p>
+                </div>
+                <span class="rounded-lg bg-white px-3 py-2 text-xs font-semibold text-slate-500 shadow-sm ring-1 ring-slate-200 sm:text-sm">
+                    {{ $absen->total() }} data
+                </span>
+            </div>
+
+          
+            <div class="mb-5 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 sm:p-5">
+                <form action="{{ url()->current() }}" method="GET"
+                    class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+
+                    {{-- Penempatan --}}
+                    <div class="min-w-0">
+                        <label for="mitra"
+                            class="mb-1.5 block text-sm font-semibold text-slate-700">
+                            Penempatan
+                        </label>
+
+                        <select name="mitra" id="mitra"
+                            class="select select-bordered h-11 min-h-0 w-full rounded-xl border-slate-200 bg-white px-3 text-sm focus:border-sky-500 focus:outline-none">
+                            <option value="">Semua penempatan</option>
+                            @forelse($mitra as $item)
+                                <option value="{{ $item->id }}" {{ $filterMitra == $item->id ? 'selected' : '' }}>
+                                    {{ $item->client->name }}
+                                </option>
                             @empty
-                                <tr class="text-center">
-                                    <td colspan="7">
-                                        ~ Data Kosong ~
+                                <option disabled>~ Mitra kosong ~</option>
+                            @endforelse
+                        </select>
+                    </div>
+
+                    {{-- Periode --}}
+                    <div class="min-w-0">
+                        <label for="search"
+                            class="mb-1.5 block text-sm font-semibold text-slate-700">
+                            Periode
+                        </label>
+
+                        <input type="month" name="search" id="search"
+                            value="{{ $defaultMonth }}"
+                            max="{{ $now }}"
+                            class="input input-bordered h-11 min-h-0 w-full rounded-xl border-slate-200 bg-white px-3 text-sm focus:border-sky-500 focus:outline-none">
+                    </div>
+
+                    {{-- Button --}}
+                    <button type="submit"
+                        class="flex h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-sky-500 px-5 text-sm font-semibold text-white transition hover:bg-sky-600 sm:w-auto">
+                        <i class="ri-search-2-line"></i>
+                        Tampilkan
+                    </button>
+
+                </form>
+            </div>
+
+
+            <div class="space-y-3 sm:hidden">
+                @forelse($absen as $item)
+                    @if($item)
+                    <article class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+                        <div class="mb-3 flex items-start gap-3">
+                            @if ($item->image !== 'no-image.jpg' && Storage::disk('public')->exists('images/' . $item->image))
+                                <img src="{{ asset('storage/images/' . $item->image) }}" alt="Foto {{ $item->user->nama_lengkap }}" class="h-12 w-12 rounded-xl object-cover">
+                            @else
+                                <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-400"><i class="ri-user-line text-xl"></i></div>
+                            @endif
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate font-bold">{{ ucwords(strtolower($item->user->nama_lengkap)) }}</p>
+                                <p class="text-xs text-slate-500">{{ $item->kerjasama->client->panggilan }}</p>
+                            </div>
+                            <span class="whitespace-nowrap text-xs text-slate-500">{{ Carbon\Carbon::parse($item->tanggal_absen)->format('d M Y') }}</span>
+                        </div>
+                        <dl class="grid grid-cols-[1fr_auto] gap-y-2 text-sm">
+                            <dt class="text-slate-500">Shift</dt>
+                            <dd class="text-right font-medium">{{ $item->shift?->shift_name ?? '-' }}<br><span class="text-xs text-slate-500">{{ $item->shift?->jam_start ?? '-' }} - {{ $item->shift?->jam_end ? Carbon\Carbon::parse($item->shift->jam_end)->subHour(1)->format('H:i') : '-' }}</span></dd>
+                            <dt class="text-slate-500">Masuk - pulang</dt>
+                            <dd class="text-right font-medium">{{ $item->absensi_type_masuk ?? '-' }} - {{ $item->absensi_type_pulang ?? 'Kosong' }}</dd>
+                            <dt class="text-slate-500">Keterangan</dt>
+                            <dd class="text-right font-semibold {{ $item->keterangan === 'masuk' ? 'text-emerald-600' : ($item->keterangan === 'telat' ? 'text-red-600' : 'text-amber-600') }}">{{ ucfirst($item->keterangan ?? '-') }}</dd>
+                        </dl>
+                        <a href="{{ route($mapRoute, $item->id) }}" class="mt-4 block rounded-lg bg-sky-50 px-3 py-2 text-center text-sm font-semibold text-sky-600 transition hover:bg-sky-100">Lihat koordinat</a>
+                    </article>
+                    @else
+                    <div class="rounded-xl bg-white py-10 text-center text-sm text-slate-500 ring-1 ring-slate-200">~ Data kosong ~</div>
+                    @endif
+                @empty
+                    <div class="rounded-xl bg-white py-10 text-center text-sm text-slate-500 ring-1 ring-slate-200">~ Data kosong ~</div>
+                @endforelse
+            </div>
+
+            <div class="hidden overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 sm:block">
+                <div class="overflow-x-auto">
+                    <table class="table w-full text-xs font-semibold sm:text-sm">
+                        <thead><tr class="bg-slate-100 text-center text-slate-700"><th>#</th><th>Foto</th><th class="text-start">Nama</th><th>Shift</th><th>Penempatan</th><th>Tanggal</th><th>Masuk - pulang</th><th>Keterangan</th><th>Lokasi</th></tr></thead>
+                        <tbody>
+                            @forelse ($absen as $index => $item)
+                                <tr class="text-center hover:bg-sky-50/50">
+                                    <td>{{ $absen->firstItem() + $index }}.</td>
+                                    <td>
+                                        @if ($item->image !== 'no-image.jpg' && Storage::disk('public')->exists('images/' . $item->image))
+                                            <img loading="lazy" src="{{ asset('storage/images/' . $item->image) }}" alt="Foto {{ $item->user->nama_lengkap }}" class="mx-auto h-12 w-16 rounded-lg object-cover">
+                                        @else
+                                            <div class="mx-auto flex h-12 w-16 items-center justify-center rounded-lg bg-slate-100 text-slate-400"><i class="ri-user-line text-xl"></i></div>
+                                        @endif
                                     </td>
+                                    <td class="text-start">{{ ucwords(strtolower($item->user->nama_lengkap)) }}</td>
+                                    <td>{{ $item->shift?->shift_name ?? '-' }}<br><span class="text-xs text-slate-500">{{ $item->shift?->jam_start ?? '-' }} - {{ $item->shift?->jam_end ? Carbon\Carbon::parse($item->shift->jam_end)->subHour(1)->format('H:i') : '-' }}</span></td>
+                                    <td>{{ $item->kerjasama->client->panggilan }}</td>
+                                    <td>{{ Carbon\Carbon::parse($item->tanggal_absen)->format('d M Y') }}</td>
+                                    <td>{{ $item->absensi_type_masuk ?? '-' }}<br>-<br>{{ $item->absensi_type_pulang ?? 'Kosong' }}</td>
+                                    <td><span class="rounded-full px-2.5 py-1 text-xs {{ $item->keterangan === 'masuk' ? 'bg-emerald-100 text-emerald-700' : ($item->keterangan === 'telat' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700') }}">{{ ucfirst($item->keterangan ?? '-') }}</span></td>
+                                    <td><a href="{{ route($mapRoute, $item->id) }}" class="rounded-lg bg-sky-500 px-3 py-2 text-xs font-semibold text-white transition hover:bg-sky-600">Lihat koordinat</a></td>
                                 </tr>
+                            @empty
+                                <tr><td colspan="9" class="py-10 text-center text-slate-500">~ Data kosong ~</td></tr>
                             @endforelse
                         </tbody>
                     </table>
                 </div>
-                    <div id="pag-1" class="mt-5 mb-5 mx-10">
-                        {{ $absen->links() }}
-                    </div>
-                    <div class="flex">
-		                @if(Auth::user()->divisi->code_jabatan == "CO-CS")
-            			    <a href="{{ route('leaderView') }}" class="btn btn-error">Kembali</a>
-            		    @elseif(Auth::user()->divisi->jabatan->code_jabatan == "CO-SCR")
-            			    <a href="{{ route('danruView') }}" class="btn btn-error">Kembali</a>
-            		    @else
-            			    <a href="{{ route('dashboard.index') }}" class="btn btn-error">Kembali</a>
-            		    @endif
-                    </div>
+            </div>
+
+            <div class="mt-5">{{ $absen->links() }}</div>
+            <div class="mt-4 flex justify-stretch sm:justify-end">
+                <a href="{{ $backRoute }}" class="w-full rounded-lg bg-slate-200 px-4 py-2 text-center text-sm font-semibold text-slate-700 transition hover:bg-slate-300 sm:w-auto">Kembali</a>
             </div>
         </div>
-    </x-main-div>
+    </div>
 </x-app-layout>
