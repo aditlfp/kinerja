@@ -56,7 +56,7 @@ class CheckPointController extends Controller
         $checkpoint = CheckPoint::with('items.images', 'items.messages.images', 'items.messages.user', 'items.messages.acknowledgement')
             ->where(function ($query): void {
                 $query->where('user_id', Auth::id())
-                    ->orWhereHas('participants', fn ($participants) => $participants->whereKey(Auth::id()));
+                    ->orWhereHas('participants', fn($participants) => $participants->whereKey(Auth::id()));
             })
             ->findOrFail($id);
         $date = request()->input('tanggal');
@@ -64,9 +64,9 @@ class CheckPointController extends Controller
         $related = CheckPoint::with('items.images', 'items.messages.images', 'items.messages.user', 'items.messages.acknowledgement')
             ->where(function ($query): void {
                 $query->where('user_id', Auth::id())
-                    ->orWhereHas('participants', fn ($participants) => $participants->whereKey(Auth::id()));
+                    ->orWhereHas('participants', fn($participants) => $participants->whereKey(Auth::id()));
             })
-            ->whereHas('items', fn ($items) => $items->whereDate('tanggal', $date))
+            ->whereHas('items', fn($items) => $items->whereDate('tanggal', $date))
             ->get();
         $checkpoint->setRelation('items', $related->flatMap->items->sortBy('urutan')->values());
         $jobs = PekerjaanCp::whereIn('id', $checkpoint->items->pluck('pekerjaan_cp_id')->filter())
@@ -127,21 +127,21 @@ class CheckPointController extends Controller
 
         $pcp = PekerjaanCp::where('user_id', Auth::id())->get();
         $sharedCheckpoints = CheckPoint::with(['items.images'])
-            ->whereHas('participants', fn ($query) => $query->whereKey(Auth::id()))
-            ->whereHas('items', fn ($query) => $query->whereDate('tanggal', $selectedDate))
+            ->whereHas('participants', fn($query) => $query->whereKey(Auth::id()))
+            ->whereHas('items', fn($query) => $query->whereDate('tanggal', $selectedDate))
             ->latest('id')
             ->get();
-        $sharedJobs = PekerjaanCp::whereIn('id', $sharedCheckpoints->flatMap(fn ($checkpoint) => $checkpoint->items->pluck('pekerjaan_cp_id'))->filter())->get()->keyBy('id');
+        $sharedJobs = PekerjaanCp::whereIn('id', $sharedCheckpoints->flatMap(fn($checkpoint) => $checkpoint->items->pluck('pekerjaan_cp_id'))->filter())->get()->keyBy('id');
         $sharedUsers = Auth::user()->devisi_id == 3
             ? User::query()
-                ->whereKeyNot(Auth::id())
-                ->where(function ($query): void {
-                    $query->where('kerjasama_id', 1)
-                        ->orWhereHas('divisi', fn ($divisi) => $divisi->where('name', 'SPV-W'));
-                })
-                ->where('name', '!=', 'admin')
-                ->orderBy('nama_lengkap')
-                ->get(['id', 'nama_lengkap', 'devisi_id'])
+            ->whereKeyNot(Auth::id())
+            ->where(function ($query): void {
+                $query->where('kerjasama_id', 1)
+                    ->orWhereHas('divisi', fn($divisi) => $divisi->where('name', 'SPV-W'));
+            })
+            ->where('name', '!=', 'admin')
+            ->orderBy('nama_lengkap')
+            ->get(['id', 'nama_lengkap', 'devisi_id'])
             : collect();
 
         return view('check.create', compact('pcp', 'selectedDate', 'workOrder', 'sharedUsers', 'sharedCheckpoints', 'sharedJobs'));
@@ -166,7 +166,7 @@ class CheckPointController extends Controller
         try {
             $checkpoint = $this->checkPointService->store($request->validated(), $request);
             $this->calendarService->forget(Auth::id());
-            $checkpoint->participants()->pluck('users.id')->each(fn ($userId) => $this->calendarService->forget((int) $userId));
+            $checkpoint->participants()->pluck('users.id')->each(fn($userId) => $this->calendarService->forget((int) $userId));
             toastSuccess('Data Berhasil Disimpan');
             return to_route('checkpoint-user.index');
         } catch (\Throwable $e) {
@@ -188,9 +188,21 @@ class CheckPointController extends Controller
             return $this->reportWindow->reject();
         }
 
-        $editDate = $request->input('tanggal', $cex->items->first()?->tanggal?->format('Y-m-d'));
+        $fallbackDate = $cex->items->first()?->tanggal?->format('Y-m-d')
+            ?? optional($cex->created_at)->format('Y-m-d');
+        $requestedDate = $request->input('tanggal');
+        $editDate = $fallbackDate;
+
+        if (is_string($requestedDate) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $requestedDate)) {
+            try {
+                $editDate = Carbon::createFromFormat('!Y-m-d', $requestedDate)->format('Y-m-d');
+            } catch (\Throwable) {
+                toastError('Data gagal disimpan, Filter Tanggal Gagal Total !');
+            }
+        }
+
         $relatedItems = CheckPoint::where('user_id', Auth::id())
-            ->whereHas('items', fn ($items) => $items->whereDate('tanggal', $editDate))
+            ->whereHas('items', fn($items) => $items->whereDate('tanggal', $editDate))
             ->with('items.images')
             ->get()
             ->flatMap->items
@@ -206,7 +218,7 @@ class CheckPointController extends Controller
             'cex' => $cex,
             'id' => $id,
             'windowLocked' => $windowLocked,
-            'selectedDate' => $request->input('tanggal', optional($cex->created_at)->format('Y-m-d')),
+            'selectedDate' => $editDate,
         ]);
     }
 
@@ -288,8 +300,8 @@ class CheckPointController extends Controller
         $directory = 'checkpoint-chunks/' . Auth::id() . '/' . $data['upload_id'];
         $disk = Storage::disk('local');
         $parts = collect($disk->files($directory))
-            ->filter(fn (string $path): bool => preg_match('/\\/\\d+\\.part$/', str_replace('\\', '/', $path)) === 1)
-            ->sortBy(fn (string $path): int => (int) pathinfo($path, PATHINFO_FILENAME))
+            ->filter(fn(string $path): bool => preg_match('/\\/\\d+\\.part$/', str_replace('\\', '/', $path)) === 1)
+            ->sortBy(fn(string $path): int => (int) pathinfo($path, PATHINFO_FILENAME))
             ->values();
         abort_if($parts->isEmpty(), 422, 'Upload tidak ditemukan.');
 

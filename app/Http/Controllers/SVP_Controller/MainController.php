@@ -7,12 +7,10 @@ use App\Models\Absensi;
 use App\Models\Laporan;
 use App\Models\Lembur;
 use App\Models\User;
-use App\Models\Divisi;
 use App\Models\Kerjasama;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 
 class MainController extends Controller
 {
@@ -20,26 +18,31 @@ class MainController extends Controller
     {
         $filter = $request->search;
         $filterMitra = $request->mitra;
-        $filter2 = Carbon::parse($filter);
-
         $mitra = Kerjasama::with('client')->get();
 
-        $tanggalIki = Carbon::now()->format('Y-m-d') == '2024-05-24' && Auth::user()->devisi_id == 18;
-
-        $kerjasama = Auth::user()->kerjasama_id;
-        $absenQue = Absensi::latest();
+        $absenQuery = Absensi::query()
+            ->with(['user', 'kerjasama.client', 'shift'])
+            ->whereHas('user')
+            ->latest();
 
         if ($filter) {
-            $absenQ = $absenQue->whereBetween('tanggal_absen', monthBounds($filter2));
-            if ($filterMitra) {
-                $absenQ = $absenQ->where('kerjasama_id', $filterMitra);
-            }
-            $absen = $absenQ->paginate(50)->appends($request->except('page'));;
+            $absenQuery->whereBetween('tanggal_absen', monthBounds(Carbon::parse($filter)));
         } else {
-            $absen = Absensi::orderBy('tanggal_absen', 'desc')->orderBy('kerjasama_id', 'desc')->whereBetween('tanggal_absen', monthBounds(Carbon::now()))->latest()->paginate(31);
+            $absenQuery
+                ->orderBy('tanggal_absen', 'desc')
+                ->orderBy('kerjasama_id', 'desc')
+                ->whereBetween('tanggal_absen', monthBounds(Carbon::now()));
         }
 
-        return view('spv_view/absen/index', compact('absen', 'mitra', 'filterMitra', 'filter'));
+        if ($filterMitra) {
+            $absenQuery->where('kerjasama_id', $filterMitra);
+        }
+
+        $absen = $absenQuery
+            ->paginate($filter ? 50 : 31)
+            ->appends($request->except('page'));
+
+        return view('spv_view.absen.index', compact('absen', 'mitra', 'filterMitra', 'filter'));
     }
 
     public function indexLaporan(Request $request)
@@ -50,8 +53,8 @@ class MainController extends Controller
         ]);
 
         $laporan = Laporan::query()
-            ->when($filters['date_from'] ?? null, fn ($query, $date) => $query->where('created_at', '>=', Carbon::parse($date)->startOfDay()))
-            ->when($filters['date_end'] ?? null, fn ($query, $date) => $query->where('created_at', '<=', Carbon::parse($date)->endOfDay()))
+            ->when($filters['date_from'] ?? null, fn($query, $date) => $query->where('created_at', '>=', Carbon::parse($date)->startOfDay()))
+            ->when($filters['date_end'] ?? null, fn($query, $date) => $query->where('created_at', '<=', Carbon::parse($date)->endOfDay()))
             ->latest()
             ->paginate(15)
             ->withQueryString();
