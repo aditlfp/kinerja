@@ -500,21 +500,23 @@
                     </div>
                     <div class="mx-auto grid max-w-sm grid-cols-3 items-start gap-x-1.5 gap-y-3 text-center sm:max-w-md sm:grid-cols-4">
                         @foreach ($historyMenus as $menu)
-                            @if ($menu['disabled'] ?? false)
-                                <div aria-disabled="true" title="Menu hanya tersedia untuk pengguna kerjasama internal"
-                                    class="flex cursor-not-allowed flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 opacity-40 grayscale">
-                            @else
-                                <a href="{{ $menu['url'] }}"
-                                    class="flex flex-col items-center justify-center gap-1 rounded-lg px-1 py-2">
-                            @endif
+                            @if($menu['show'] == true)
+                                @if ($menu['disabled'] ?? false)
+                                    <div aria-disabled="true" title="Menu hanya tersedia untuk pengguna kerjasama internal"
+                                        class="flex cursor-not-allowed flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 opacity-40 grayscale">
+                                @else
+                                    <a href="{{ $menu['url'] }}"
+                                        class="flex flex-col items-center justify-center gap-1 rounded-lg px-1 py-2">
+                                @endif
 
-                                    <i class="{{ $menu['icon'] }} flex h-14 w-14 items-center justify-center rounded-2xl bg-{{ $menu['color'] }}-300 text-2xl font-bold text-{{ $menu['color'] }}-700"></i>
-                                    <span class="text-sm font-extrabold">{{ $menu['label'] }}</span>
+                                        <i class="{{ $menu['icon'] }} flex h-14 w-14 items-center justify-center rounded-2xl bg-{{ $menu['color'] }}-300 text-2xl font-bold text-{{ $menu['color'] }}-700"></i>
+                                        <span class="text-sm font-extrabold">{{ $menu['label'] }}</span>
 
-                            @if ($menu['disabled'] ?? false)
-                                </div>
-                            @else
-                                </a>
+                                @if ($menu['disabled'] ?? false)
+                                    </div>
+                                @else
+                                    </a>
+                                @endif
                             @endif
                         @endforeach
                     </div>

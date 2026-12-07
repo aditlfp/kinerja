@@ -238,7 +238,7 @@ class DashboardController extends Controller
             ['key' => 'kehadiran', 'label' => 'Kehadiran', 'route' => 'absensi.index', 'icon' => 'ri-calendar-line', 'color' => 'emerald'],
             ['key' => 'data-rekap', 'label' => 'Data Rekap', 'route' => $rekapRoute, 'icon' => 'ri-database-line', 'color' => 'indigo', 'show' => $bisaLihatRekap],
             ['key' => 'izin', 'label' => 'Izin', 'route' => 'izin.create', 'icon' => 'ri-file-line', 'color' => 'blue'],
-            ['key' => 'kinerja', 'label' => 'Kinerja', 'route' => 'checkpoint-user.index', 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'show' =>  $user->kerjasama_id == 1 && !$isDireksi, 'disabled' => $user->kerjasama_id != 1],
+            ['key' => 'kinerja', 'label' => 'Kinerja', 'route' => 'checkpoint-user.index', 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'show' => ($user->kerjasama_id == 1 || $user->jabatan_id == 20) && !$isDireksi],
             ['key' => 'kinerja-direksi', 'label' => 'Kinerja', 'route' => 'direksi.cp.index', 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'show' => $isDireksi],
             ['key' => 'perintah-kinerja-direksi', 'label' => 'Perintah Kerja', 'route' => 'direksi.work-order.index', 'icon' => 'ri-file-list-3-line', 'color' => 'rose', 'show' => $isDireksi],
             ['key' => 'rating', 'label' => 'Rating', 'route' => 'ratingSaya', 'params' => [$user->id], 'icon' => 'ri-star-line', 'color' => 'indigo', 'show' => !$isDireksi],
@@ -278,7 +278,12 @@ class DashboardController extends Controller
             ->filter(fn($menu) => $menu['show'] ?? true)
             ->values();
 
-        $historyMenus = collect([['label' => 'Kehadiran', 'url' => url('historyAbsensi'), 'icon' => 'ri-calendar-line', 'color' => 'emerald'], ['label' => 'Izin', 'url' => route('izin.index'), 'icon' => 'ri-file-line', 'color' => 'blue'], ['label' => 'Kinerja', 'url' => route('checkpoint-user.history'), 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'disabled' => $user->kerjasama_id != 1], ['label' => 'Laporan', 'url' => 'https://laporan-sac.sac-po.com', 'icon' => 'ri-file-text-line', 'color' => 'sky']]);
+        $historyMenus = collect([
+            ['label' => 'Kehadiran', 'url' => url('historyAbsensi'), 'icon' => 'ri-calendar-line', 'color' => 'emerald', 'show' => true],
+            ['label' => 'Izin', 'url' => route('izin.index'), 'icon' => 'ri-file-line', 'color' => 'blue', 'show' => true],
+            ['label' => 'Kinerja', 'url' => route('checkpoint-user.history'), 'icon' => 'ri-bar-chart-line', 'color' => 'amber', 'show' => ($user->kerjasama_id == 1 || $user->jabatan_id == 20) && !$isDireksi],
+            ['label' => 'Laporan', 'url' => 'https://laporan-sac.sac-po.com', 'icon' => 'ri-file-text-line', 'color' => 'sky', 'show' => true]
+        ]);
 
         return compact('dashboardMenus', 'dashboardAddMenus', 'historyMenus', 'kerjasamaId', 'kontrak', 'routes', 'icons', 'absensiRoute', 'tampilkanAbsensi', 'bisaLihatMenuManajemen', 'bisaLihatMenuSlip', 'isMitra', 'isLeader', 'isCoCs', 'isCoScr', 'isSPVW', 'isManajemen', 'isAdmin', 'isSPV', 'isDireksi', 'directJabatan', 'jabatanCode') + ['jabatan' => $jabatanCode];
     }
