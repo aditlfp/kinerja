@@ -8,6 +8,7 @@ use App\Models\CheckPointMessageAcknowledgement;
 use App\Models\User;
 use App\Notifications\CheckPointReplyNotification;
 use App\Services\CheckPointImageUploader;
+use App\Services\DiscussionPushService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -63,6 +64,7 @@ class CheckPointMessageController extends Controller
 
     public function __construct(
         private readonly CheckPointImageUploader $uploader,
+        private readonly DiscussionPushService $push,
     ) {}
 
     public function store(Request $request, CheckPointItem $item): JsonResponse|RedirectResponse
@@ -197,7 +199,17 @@ class CheckPointMessageController extends Controller
     {
         $user = $request->user();
 
-        abort_unless($this->ownsItem($item, $user), 403);
+        if (! $this->ownsItem($item, $user)) {
+            abort_unless($this->isManagement($user), 403);
+            $readAt = now();
+            $count = $item->messages()
+                ->where('sender_role', CheckPointMessage::ROLE_EMPLOYEE)
+                ->whereNull('retracted_at')
+                ->whereNull('management_read_at')
+                ->update(['management_read_at' => $readAt]);
+
+            return response()->json(['management_read' => $count]);
+        }
 
         $now = now();
         $stamped = [];
@@ -467,13 +479,16 @@ class CheckPointMessageController extends Controller
     private function notifyConfirmation(CheckPointMessage $message, CheckPointItem $item): void
     {
         $label = $item->pekerjaanCp?->name ?? $item->input_manual ?? 'Pekerjaan';
-
-        Notification::send($this->managementRecipients($message->user_id), new CheckPointReplyNotification(
-            title: 'Konfirmasi dari karyawan',
-            message: 'Karyawan mengonfirmasi catatan pada "' . $label . '".',
+        $title = 'Konfirmasi dari karyawan';
+        $body = 'Karyawan mengonfirmasi catatan pada "' . $label . '".';
+        $recipients = $this->managementRecipients($message->user_id);
+        Notification::send($recipients, new CheckPointReplyNotification(
+            title: $title,
+            message: $body,
             checkPointId: (int) $item->check_point_id,
             itemId: (int) $item->id,
         ));
+        $this->pushAfterResponse($recipients, $title, $body, $item);
     }
 
     /**
@@ -514,22 +529,39 @@ class CheckPointMessageController extends Controller
         $label = $item->pekerjaanCp?->name ?? $item->input_manual ?? 'Pekerjaan';
 
         if ($fromManagement) {
-            $item->checkPoint?->user?->notify(new CheckPointReplyNotification(
-                title: 'Catatan baru pada bukti pekerjaan',
-                message: 'Atasan menanggapi "' . $label . '".',
+            $owner = $item->checkPoint?->user;
+            $title = 'Catatan baru pada bukti pekerjaan';
+            $body = 'Atasan menanggapi "' . $label . '".';
+            $owner?->notify(new CheckPointReplyNotification(
+                title: $title,
+                message: $body,
                 checkPointId: (int) $item->check_point_id,
                 itemId: (int) $item->id,
             ));
+            if ($owner !== null && (int) $owner->id !== (int) $message->user_id) {
+                $this->pushAfterResponse([$owner], $title, $body, $item);
+            }
 
             return;
         }
 
-        Notification::send($this->managementRecipients($message->user_id), new CheckPointReplyNotification(
-            title: 'Balasan baru dari karyawan',
-            message: 'Karyawan membalas catatan pada "' . $label . '".',
+        $title = 'Balasan baru dari karyawan';
+        $body = 'Karyawan membalas catatan pada "' . $label . '".';
+        $recipients = $this->managementRecipients($message->user_id);
+        Notification::send($recipients, new CheckPointReplyNotification(
+            title: $title,
+            message: $body,
             checkPointId: (int) $item->check_point_id,
             itemId: (int) $item->id,
         ));
+        $this->pushAfterResponse($recipients, $title, $body, $item);
+    }
+
+    private function pushAfterResponse(iterable $recipients, string $title, string $body, CheckPointItem $item): void
+    {
+        $itemId = (int) $item->id;
+        $checkpointId = (int) $item->check_point_id;
+        app()->terminating(fn () => $this->push->send($recipients, $title, $body, $itemId, $checkpointId));
     }
 
     /**

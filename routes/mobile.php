@@ -1,0 +1,26 @@
+<?php
+
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\Mobile\EmployeeDashboard;
+use App\Http\Controllers\Mobile\SessionController;
+use App\Http\Controllers\Mobile\PushTokenController;
+use App\Http\Middleware\EmployeeMenu;
+use Illuminate\Support\Facades\Route;
+
+Route::prefix('mobile/v1')->group(function () {
+    Route::post('login', [SessionController::class, 'login'])->middleware('throttle:10,1');
+    Route::middleware(['auth:sanctum', EmployeeMenu::class, 'apdt'])->group(function () {
+        Route::post('logout', [SessionController::class, 'logout']);
+        Route::post('push-tokens', [PushTokenController::class, 'store'])->middleware('throttle:20,1');
+        Route::delete('push-tokens', [PushTokenController::class, 'destroy']);
+        Route::get('dashboard', [DashboardController::class, 'index'])->name('mobile.employee.dashboard');
+        Route::post('rejected/{itemId}/open', [EmployeeDashboard::class, 'openRejected'])->middleware(EmployeeMenu::class.':kinerja')->whereNumber('itemId');
+        Route::post('notifications/read-all', [EmployeeDashboard::class, 'readAll']);
+        Route::post('notifications/{id}/read', [EmployeeDashboard::class, 'read']);
+        Route::delete('notifications/{id}', [EmployeeDashboard::class, 'dismiss']);
+        require __DIR__.'/mobile_attendance.php';
+        require __DIR__.'/mobile_performance.php';
+        require __DIR__.'/mobile_personal.php';
+        require __DIR__.'/mobile_leader_cs.php';
+    });
+});

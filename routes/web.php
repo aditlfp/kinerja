@@ -88,6 +88,15 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
+Route::middleware('auth')->group(function () {
+    Route::get('/attendance-tracking/{attendance}', [\App\Http\Controllers\AttendanceTrackingController::class, 'map'])
+        ->whereNumber('attendance')->name('attendance.tracking.map');
+    Route::get('/attendance-tracking/{attendance}/history', [\App\Http\Controllers\AttendanceTrackingController::class, 'history'])
+        ->whereNumber('attendance')->name('attendance.tracking.history');
+    Route::get('/attendance-tracking/{attendance}/live', [\App\Http\Controllers\AttendanceTrackingController::class, 'live'])
+        ->whereNumber('attendance')->middleware('throttle:30,1')->name('attendance.tracking.live');
+});
+
 Route::get('/', function () {
     // Halaman statis: bisa di-cache browser/CDN dan tidak membebani boot Laravel setiap kali.
     return response()->make(file_get_contents(public_path('splash.html')), 200, [

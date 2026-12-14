@@ -119,6 +119,7 @@ class CheckPointMessage extends Model
 
     protected $casts = [
         'retracted_at' => 'datetime',
+        'management_read_at' => 'datetime',
         'audio_duration' => 'integer',
         'requires_confirmation' => 'boolean',
     ];

@@ -91,6 +91,11 @@ class MainController extends Controller
             $lokMitra = Lokasi::firstWhere('client_id', $absen?->kerjasama->client_id);
         }
 
+        abort_unless($absen, 404);
+        abort_unless($request->user()->kerjasama?->client_id !== null
+            && (int) $request->user()->kerjasama->client_id === (int) $absen->kerjasama?->client_id,
+            403, 'Lokasi ini bukan milik mitra Anda.');
+
         return view('mitra_view.kehadiran.maps', compact('absen', 'lokMitra', 'tgl', 'us'));
     }
 

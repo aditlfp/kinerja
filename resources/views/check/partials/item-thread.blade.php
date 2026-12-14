@@ -207,7 +207,9 @@
     {{-- Only the employee's own to-do list locks anything, so management reads a
          pending count of zero however many replies are still unanswered. --}}
     data-pending="{{ $composerLocked ? $pendingCount : 0 }}"
-    data-viewer-role="{{ $viewerRole }}" data-image-base="{{ $imageBase }}" data-voice-base="{{ $voiceBase }}"
+    data-viewer-role="{{ $viewerRole }}"
+    data-management-unread="{{ $messages->contains(fn ($message) => $message->sender_role === \App\Models\CheckPointMessage::ROLE_EMPLOYEE && ! $message->isRetracted() && $message->management_read_at === null) ? '1' : '0' }}"
+    data-image-base="{{ $imageBase }}" data-voice-base="{{ $voiceBase }}"
     data-csrf="{{ csrf_token() }}">
 
     @if (filled($note))
@@ -832,11 +834,14 @@
             // page load alone would prove nothing, which is the whole point of
             // the "sudah dibaca" the reviewer asked for.
             const markThreadRead = (root) => {
-                if (root.dataset.viewerRole !== 'employee' || root.dataset.read === '1') return;
+                if (root.dataset.read === '1') return;
+                const employee = root.dataset.viewerRole === 'employee';
+                const management = root.dataset.viewerRole === 'management';
+                if (!employee && !management) return;
+                if (employee && !root.querySelector('[data-thread-read-state][data-state="unread"]')) return;
+                if (management && root.dataset.managementUnread !== '1') return;
 
                 root.dataset.read = '1';
-
-                if (!root.querySelector('[data-thread-read-state][data-state="unread"]')) return;
 
                 fetch(root.dataset.readEndpoint, {
                         method: 'POST',
@@ -849,8 +854,11 @@
                     })
                     .then((response) => (response.ok ? response.json() : null))
                     .then((data) => {
-                        if (!data || !data.read) return;
-                        Object.entries(data.read).forEach(([id, time]) => setReadState(root, id, 'read', time));
+                        if (!data) return;
+                        if (employee && data.read) {
+                            Object.entries(data.read).forEach(([id, time]) => setReadState(root, id, 'read', time));
+                        }
+                        if (management) root.dataset.managementUnread = '0';
                     })
                     .catch(() => {
                         // Stamping a read is bookkeeping: if it fails the page must
@@ -861,9 +869,9 @@
 
             const observeThreads = () => {
                 const waiting = Array.from(document.querySelectorAll('[data-thread]')).filter((root) =>
-                    root.dataset.viewerRole === 'employee' &&
                     root.dataset.read !== '1' &&
-                    root.querySelector('[data-thread-read-state][data-state="unread"]')
+                    ((root.dataset.viewerRole === 'employee' && root.querySelector('[data-thread-read-state][data-state="unread"]')) ||
+                        (root.dataset.viewerRole === 'management' && root.dataset.managementUnread === '1'))
                 );
 
                 if (!waiting.length) return;

@@ -251,7 +251,9 @@ class CheckPointCalendarTest extends TestCase
         app(CheckPointCalendarService::class)->forMonth($userId, Carbon::parse('2026-10-01'), Carbon::parse('2026-10-31'));
         $queryCount = count(DB::getQueryLog());
         DB::disableQueryLog();
-        $this->assertLessThanOrEqual(2, $queryCount);
+        // One work-order lookup plus the two checkpoint queries, independent
+        // of the number of batches.
+        $this->assertLessThanOrEqual(3, $queryCount);
     }
 
     public function test_history_and_index_share_the_same_calendar_shape(): void
@@ -266,7 +268,8 @@ class CheckPointCalendarTest extends TestCase
         $index->assertOk();
         $history->assertOk();
 
-        $expectedKeys = ['date', 'hasData', 'recordId', 'accepted', 'rejected', 'hasNote', 'total', 'counts'];
+        $expectedKeys = ['date', 'hasData', 'recordId', 'hasWorkOrder', 'workOrderId',
+            'workOrderComplete', 'accepted', 'rejected', 'hasNote', 'total', 'counts'];
         $this->assertSame($expectedKeys, array_keys($index->viewData('calendar')->first()));
         $this->assertSame($expectedKeys, array_keys($history->viewData('calendar')->first()));
     }
