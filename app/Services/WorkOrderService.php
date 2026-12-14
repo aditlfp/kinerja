@@ -29,6 +29,14 @@ class WorkOrderService
             message: 'Ada pekerjaan baru yang perlu kamu proses.',
         ));
 
+        $orderId = (string) $workOrder->id;
+        app()->terminating(fn () => app(DiscussionPushService::class)->sendMessage(
+            [$user],
+            'Perintah kerja baru',
+            'Ada perintah kerja untuk '. $workOrder->tanggal->translatedFormat('d F Y') .'.',
+            ['type' => 'work_order', 'work_order_id' => $orderId],
+        ));
+
         return $workOrder->setRelation('user', $user);
     }
 }

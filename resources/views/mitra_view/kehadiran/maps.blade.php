@@ -109,6 +109,9 @@
             </div>
         </div>
         <div class="flex justify-stretch mt-5 sm:justify-end">
+            @if($absen)
+                <a href="{{ route('attendance.tracking.map', $absen->id) }}" class="rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white">Lihat jejak lokasi dan pantau langsung</a>
+            @endif
             <a href="{{ route('mitra_absensi') }}" class="w-full text-white transition border-0 sm:w-auto btn bg-slate-700 hover:bg-slate-900 hover:-translate-y-0.5">Kembali ke daftar absensi</a>
         </div>
     </div>
@@ -190,6 +193,9 @@
                     }
                 }
             }
+            @if($absen)
+            @include('attendance-tracking.route-overlay', ['attendance' => $absen])
+            @endif
         });
     </script>
 </x-mitra-layout>

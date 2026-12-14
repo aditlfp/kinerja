@@ -16,6 +16,10 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule): void
     {
+        $schedule->command('performance:send-weekly-push')
+            ->fridays()->at('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();
+        $schedule->command('performance:send-weekly-push')
+            ->saturdays()->at('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();
         // // $schedule->command('inspire')->hourly();
         // $schedule->command('app:absen-update')->everyMinute();
         // $schedule->command('app:delete-image');

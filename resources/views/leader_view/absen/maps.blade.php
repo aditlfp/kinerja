@@ -72,6 +72,9 @@
                     </div>
                 @endif
 
+                @if ($absen)
+                    <a href="{{ route('attendance.tracking.map', $absen->id) }}" class="mt-4 inline-flex rounded-xl bg-blue-600 px-4 py-3 text-sm font-bold text-white">Lihat jejak lokasi dan pantau langsung</a>
+                @endif
                 <div class="mt-5 flex justify-stretch sm:justify-end">
                     <a href="{{ $backRoute }}" class="w-full rounded-lg bg-slate-200 px-4 py-2 text-center text-sm font-semibold text-slate-700 transition hover:bg-slate-300 sm:w-auto">Kembali</a>
                 </div>
@@ -111,6 +114,7 @@
                     document.getElementById('jarak').textContent = distance >= 1000 ? `${(distance / 1000).toFixed(2)} KM` : `${distance.toFixed(2)} meter`;
                     map.fitBounds(L.latLngBounds(points), { padding: [45, 45] });
                 }
+                @include('attendance-tracking.route-overlay', ['attendance' => $absen])
             });
         </script>
     @endif

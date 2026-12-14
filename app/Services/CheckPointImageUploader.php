@@ -23,7 +23,7 @@ class CheckPointImageUploader
         return $name;
     }
 
-    public function storeToken(string $token, int $userId): string
+    public function storeToken(string $token, int $userId, bool $consume = true): string
     {
         $metaPath = "checkpoint-complete/{$userId}/{$token}.json";
         abort_unless(Storage::disk('local')->exists($metaPath), 422, 'Foto upload tidak ditemukan.');
@@ -33,8 +33,20 @@ class CheckPointImageUploader
         $extension = strtolower(pathinfo($meta['name'] ?? 'jpg', PATHINFO_EXTENSION) ?: 'jpg');
         $name = 'data' . md5(uniqid((string) mt_rand(), true)) . '.' . $extension;
         Storage::disk('public')->put('images/' . $name, fopen($source, 'rb'));
-        Storage::disk('local')->delete($metaPath);
-        @unlink($source);
+        if ($consume) {
+            $this->discardToken($token, $userId);
+        }
         return $name;
+    }
+
+    public function discardToken(string $token, int $userId): void
+    {
+        $metaPath = "checkpoint-complete/{$userId}/{$token}.json";
+        $disk = Storage::disk('local');
+        if (! $disk->exists($metaPath)) return;
+        $meta = json_decode($disk->get($metaPath), true);
+        $source = $meta['path'] ?? null;
+        $disk->delete($metaPath);
+        if (is_string($source) && is_file($source)) @unlink($source);
     }
 }
