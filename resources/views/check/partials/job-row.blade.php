@@ -108,7 +108,7 @@
         {{-- `multiple` must stay off this one: with it set, mobile browsers
              ignore `capture` and open the ordinary file picker instead of the
              camera. Each capture appends to the ones already staged. --}}
-        <input class="photo-input photo-camera hidden" type="file" name="img[][]" accept="image/*"
+        <input class="photo-input photo-camera absolute h-px w-px opacity-0" type="file" name="img[][]" accept="image/*"
             capture="environment">
 
         <!-- Input galeri -->

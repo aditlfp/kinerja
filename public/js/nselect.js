@@ -330,6 +330,7 @@
         wrap._panel = panel;
         sel._nsRoot = wrap;
 
+        if (!sel.parentNode) return;
         sel.parentNode.insertBefore(wrap, sel);
         wrap.appendChild(sel); // pindahkan kontrol asli ke dalam wrapper
         wrap.appendChild(btn);

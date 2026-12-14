@@ -280,6 +280,8 @@ class CheckPointController extends Controller
 
     public function uploadChunk(Request $request)
     {
+        $this->cleanupStaleChunkUploads((int) Auth::id());
+
         $data = $request->validate([
             'upload_id' => ['required', 'uuid'],
             'chunk' => ['required', 'integer', 'min:0'],
@@ -289,21 +291,51 @@ class CheckPointController extends Controller
         abort_if($data['chunk'] >= $data['total'], 422, 'Chunk tidak valid.');
 
         $directory = 'checkpoint-chunks/' . Auth::id() . '/' . $data['upload_id'];
-        Storage::disk('local')->putFileAs($directory, $request->file('file'), $data['chunk'] . '.part');
+        $disk = Storage::disk('local');
+        $manifestPath = $directory . '/manifest.json';
+        if ($disk->exists($manifestPath)) {
+            $manifest = json_decode($disk->get($manifestPath), true);
+            if (!is_array($manifest) || (int) ($manifest['total'] ?? 0) !== (int) $data['total']) {
+                logger()->warning('Checkpoint chunk total mismatch', [
+                    'user_id' => Auth::id(),
+                    'upload_id' => $data['upload_id'],
+                    'chunk' => $data['chunk'],
+                    'request_total' => $data['total'],
+                    'manifest_total' => is_array($manifest) ? ($manifest['total'] ?? null) : null,
+                ]);
+                abort(422, 'Jumlah chunk tidak konsisten.');
+            }
+        }
+        if (!$disk->exists($manifestPath)) {
+            $disk->put($manifestPath, json_encode([
+                'total' => $data['total'],
+            ], JSON_THROW_ON_ERROR));
+        }
+        $disk->putFileAs($directory, $request->file('file'), $data['chunk'] . '.part');
 
         return response()->json(['ok' => true]);
     }
 
     public function completeUpload(Request $request)
     {
+        $this->cleanupStaleChunkUploads((int) Auth::id());
+
         $data = $request->validate(['upload_id' => ['required', 'uuid']]);
         $directory = 'checkpoint-chunks/' . Auth::id() . '/' . $data['upload_id'];
         $disk = Storage::disk('local');
+        $manifestPath = $directory . '/manifest.json';
+        abort_unless($disk->exists($manifestPath), 422, 'Upload tidak ditemukan.');
+        $manifest = json_decode($disk->get($manifestPath), true);
+        $total = (int) ($manifest['total'] ?? 0);
+        abort_if($total < 1, 422, 'Upload tidak valid.');
+
         $parts = collect($disk->files($directory))
             ->filter(fn(string $path): bool => preg_match('/\\/\\d+\\.part$/', str_replace('\\', '/', $path)) === 1)
             ->sortBy(fn(string $path): int => (int) pathinfo($path, PATHINFO_FILENAME))
             ->values();
-        abort_if($parts->isEmpty(), 422, 'Upload tidak ditemukan.');
+        $indexes = $parts->map(fn(string $path): int => (int) pathinfo($path, PATHINFO_FILENAME))->values()->all();
+        abort_unless($indexes === range(0, $total - 1), 422, 'Upload belum lengkap.');
+        abort_if($parts->sum(fn(string $path): int => $disk->size($path)) > CheckPointSyncService::MAX_UPLOAD_BYTES, 422, 'Ukuran foto maksimal 20 MB.');
 
         $token = (string) \Illuminate\Support\Str::uuid();
         $assembled = storage_path('app/checkpoint-complete/' . Auth::id() . '/' . $token . '.upload');
@@ -317,6 +349,10 @@ class CheckPointController extends Controller
             fclose($input);
         }
         fclose($output);
+        if ((int) filesize($assembled) > CheckPointSyncService::MAX_UPLOAD_BYTES) {
+            @unlink($assembled);
+            abort(422, 'Ukuran foto maksimal 20 MB.');
+        }
         $disk->deleteDirectory($directory);
         $disk->put('checkpoint-complete/' . Auth::id() . '/' . $token . '.json', json_encode([
             'path' => $assembled,
@@ -324,6 +360,23 @@ class CheckPointController extends Controller
         ], JSON_THROW_ON_ERROR));
 
         return response()->json(['token' => $token]);
+    }
+
+    private function cleanupStaleChunkUploads(int $userId): void
+    {
+        $disk = Storage::disk('local');
+        $cutoff = now()->subDay()->timestamp;
+        $root = 'checkpoint-chunks/' . $userId;
+
+        foreach ($disk->directories($root) as $directory) {
+            $latest = collect($disk->allFiles($directory))
+                ->map(fn (string $path): int => $disk->lastModified($path))
+                ->max();
+
+            if ($latest !== null && $latest < $cutoff) {
+                $disk->deleteDirectory($directory);
+            }
+        }
     }
 
     public function uploadBukti(Request $request)

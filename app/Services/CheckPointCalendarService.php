@@ -6,7 +6,6 @@ use App\Models\CheckPoint;
 use App\Models\WorkOrder;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Cache;
 
 /**
  * Builds the monthly calendar shown on the checkpoint index (interactive) and
@@ -15,27 +14,22 @@ use Illuminate\Support\Facades\Cache;
  * Every row is
  *
  *   ['date' => Carbon, 'hasData' => bool, 'recordId' => int|null,
- *    'accepted' => bool, 'rejected' => bool, 'hasNote' => bool, 'total' => int,
- *    'counts' => ['accept' => int, 'denied' => int, 'process' => int]]
+ *    'isOwner' => bool, 'accepted' => bool, 'rejected' => bool, 'hasNote' => bool,
+ *    'total' => int, 'counts' => ['accept' => int, 'denied' => int, 'process' => int]]
  *
  * `hasNote` marks a day with a Direksi evaluation note, which stays editable
  * even when the weekly reporting window is closed.
  *
- * The per-day maps are cached per user; the cache key matches the
- * `Cache::forget('checkpoint-calendar:'.$id)` calls made after writes. Typed
- * (Direksi) calendars are queried fresh so their key never needs invalidating.
+ * Calendar maps are queried fresh because shared checkpoints can change the
+ * result for every participant.
  */
 class CheckPointCalendarService
 {
-    /** Cache lifetime for the per-user date maps. */
-    private const CACHE_TTL_SECONDS = 30;
-
     /**
      * Build the calendar rows for a single month of one user.
      *
-     * @param  string|null  $type  Optional `type_check` filter (Direksi); when
-     *                             given the query skips the cache.
-     * @return Collection<int, array{date: Carbon, hasData: bool, recordId: int|null, accepted: bool, rejected: bool, hasNote: bool, total: int, counts: array{accept: int, denied: int, process: int}}>
+     * @param  string|null  $type  Optional `type_check` filter (Direksi).
+     * @return Collection<int, array{date: Carbon, hasData: bool, recordId: int|null, isOwner: bool, accepted: bool, rejected: bool, hasNote: bool, total: int, counts: array{accept: int, denied: int, process: int}}>
      */
     public function forMonth(int $userId, Carbon $start, Carbon $end, ?string $type = null): Collection
     {
@@ -51,6 +45,7 @@ class CheckPointCalendarService
                 'date' => $date->copy(),
                 'hasData' => $maps['records']->has($key),
                 'recordId' => $maps['records']->get($key),
+                'isOwner' => $maps['owners']->get($key, false),
                 'hasWorkOrder' => $maps['workOrders']->has($key),
                 'workOrderId' => $maps['workOrders']->get($key),
                 'workOrderComplete' => $maps['completedWorkOrders']->get($key, false),
@@ -88,19 +83,17 @@ class CheckPointCalendarService
         return $counts;
     }
 
-    /**
-     * Drop the cached date maps for a user (call after create/update/delete).
-     */
+    /** Kept for callers that invalidate the calendar after writes. */
     public function forget(int $userId): void
     {
-        Cache::forget($this->cacheKey($userId, now()->startOfMonth()));
+        // No cache to invalidate: shared checkpoints make it unsafe to cache per user.
     }
 
     /**
      * Per-user maps keyed by Y-m-d: which batch owns a day and the per-status
      * item counts for that day.
      *
-     * @return array{records: Collection<string, int>, counts: Collection<string, array{accept: int, denied: int, process: int}>, notes: Collection<string, bool>}
+     * @return array{records: Collection<string, int>, owners: Collection<string, bool>, counts: Collection<string, array{accept: int, denied: int, process: int}>, notes: Collection<string, bool>}
      */
     private function dateMaps(int $userId, Carbon $start, Carbon $end, ?string $type): array
     {
@@ -114,11 +107,12 @@ class CheckPointCalendarService
     }
 
     /**
-     * @return array{records: Collection<string, int>, counts: Collection<string, array{accept: int, denied: int, process: int}>, notes: Collection<string, bool>}
+     * @return array{records: Collection<string, int>, owners: Collection<string, bool>, counts: Collection<string, array{accept: int, denied: int, process: int}>, notes: Collection<string, bool>}
      */
     private function queryDateMaps(int $userId, Carbon $start, Carbon $end, ?string $type): array
     {
         $records = collect();
+        $owners = collect();
         $counts = collect();
         $notes = collect();
         $workOrders = WorkOrder::query()
@@ -160,11 +154,12 @@ class CheckPointCalendarService
             // personal work is stored separately and does not replace it.
             ->orderBy('id')
             ->get()
-            ->each(function (CheckPoint $checkPoint) use ($records, $counts, $notes, $userId): void {
+            ->each(function (CheckPoint $checkPoint) use ($records, $owners, $counts, $notes, $userId): void {
                 if ($checkPoint->items->isEmpty()) {
                     $date = $checkPoint->created_at->toDateString();
                     if (! $records->has($date)) {
                         $records->put($date, $checkPoint->id);
+                        $owners->put($date, (int) $checkPoint->user_id === $userId);
                     }
 
                     return;
@@ -177,6 +172,7 @@ class CheckPointCalendarService
                 foreach ($byDate as $date => $dayItems) {
                     if (! $records->has($date)) {
                         $records->put($date, $checkPoint->id);
+                        $owners->put($date, (int) $checkPoint->user_id === $userId);
                     }
 
                     // A day can span batches, so merge counts instead of overwriting.
@@ -196,15 +192,11 @@ class CheckPointCalendarService
 
         return [
             'records' => $records,
+            'owners' => $owners,
             'counts' => $counts,
             'notes' => $notes,
             'workOrders' => $workOrders->map->id,
             'completedWorkOrders' => $completedWorkOrders,
         ];
-    }
-
-    private function cacheKey(int $userId): string
-    {
-        return 'checkpoint-calendar:' . $userId;
     }
 }

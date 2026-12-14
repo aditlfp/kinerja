@@ -116,6 +116,11 @@
                 row.find('.photo-names').text(staged.map((file) => file.name).join(', '));
             };
 
+            const revokePreview = (item) => {
+                const url = item?.find('img').attr('src');
+                if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
+            };
+
             const updatePhotos = function (files) {
                 const activeRow = this instanceof HTMLElement ? $(this) : this;
                 const input = activeRow.find('.photo-input')[0];
@@ -128,6 +133,7 @@
                     const stagedItems = activeRow.find('.photo-preview .photo-item[data-staged]');
                     const position = stagedItems.index(editingPhoto);
                     if (position > -1) staged.splice(position, 1);
+                    revokePreview(editingPhoto);
                     editingPhoto.find('.existing-image').remove();
                     editingPhoto.remove();
                     $(input).removeData('editing-photo');
@@ -154,7 +160,9 @@
                 activeRow.find('.photo-placeholder').addClass('hidden');
                 accepted.forEach((file) => {
                     const item = $('<div class="photo-item group relative" data-staged="1"></div>');
-                    item.append($('<img class="h-full w-full rounded-lg object-cover ring-1 ring-slate-200">').attr({ src: URL.createObjectURL(file), alt: `Preview ${file.name}` }));
+                    const previewUrl = URL.createObjectURL(file);
+                    item.data('preview-url', previewUrl);
+                    item.append($('<img class="h-full w-full rounded-lg object-cover ring-1 ring-slate-200">').attr({ src: previewUrl, alt: `Preview ${file.name}` }));
                     item.append('<button type="button" class="photo-delete absolute right-2 top-2 flex h-8 w-8 items-center justify-center rounded-full bg-red-500 text-white shadow-md" aria-label="Hapus foto"><i class="ri-close-line"></i></button>');
                     item.append('<button type="button" class="photo-edit absolute bottom-2 right-2 flex h-8 w-8 items-center justify-center rounded-full bg-amber-500 text-white shadow-md" aria-label="Edit foto"><i class="ri-pencil-line"></i></button>');
                     preview.append(item);
@@ -184,6 +192,7 @@
                     row.data('photo-files', staged);
                     rebuildFileInput(row);
                 }
+                revokePreview(item);
                 item.remove();
                 const preview = row.find('.photo-preview');
                 row.find('.photo-placeholder').toggleClass('hidden', preview.children().length > 0);
@@ -197,7 +206,11 @@
                 openPhotoModal(row, row.find('.photo-camera')[0], row.find('.photo-gallery')[0]);
             });
             row.find('.remove-job').on('click', function () {
-                if (jobs.find('.job-row').length > 1) { row.remove(); renumber(); }
+                if (jobs.find('.job-row').length > 1) {
+                    row.find('.photo-preview .photo-item[data-staged]').each(function () { revokePreview($(this)); });
+                    row.remove();
+                    renumber();
+                }
             });
             const manualName = row.find('.manual-name').val();
             const isWorkOrderRow = Number(row.find('.original-index').val()) >= 1;
@@ -331,69 +344,43 @@
 
         photoModal.find('.photo-modal-close').on('click', closePhotoModal);
 
-        // "Ambil foto" must never be a dead end. Ways it can fail here: no
-        // camera on the device, an insecure origin, or a WebView that swallows
-        // input.click(). In every case the same button opens the gallery,
-        // because a photo still has to get attached.
         const notifyPhoto = (message) => {
             window.showAppToast?.('info', message);
         };
 
-        // A picker that opens blurs the window; a swallowed click does nothing
-        // at all. Only the latter counts as dead, so an open camera is never
-        // interrupted.
         const watchForDeadPicker = (input, onDead) => {
             let opened = false;
-            let timer = null;
             const markOpened = () => { opened = true; };
-            const settle = () => {
-                clearTimeout(timer);
-                window.removeEventListener('blur', markOpened);
-            };
-            timer = setTimeout(() => {
-                window.removeEventListener('blur', markOpened);
-                if (!opened && input.files.length === 0) onDead();
-            }, 1800);
+            const settle = () => window.removeEventListener('blur', markOpened);
             window.addEventListener('blur', markOpened);
             input.addEventListener('change', settle, { once: true });
             input.addEventListener('cancel', settle, { once: true });
+            setTimeout(() => {
+                window.removeEventListener('blur', markOpened);
+                if (!opened && input.files.length === 0) onDead();
+            }, 1800);
         };
 
-        // Last resort: when even the gallery tap is swallowed, stop hiding the
-        // control and let the person tap the native file input itself.
-        const revealNativePicker = (galleryInput) => {
-            notifyPhoto('Pemilih berkas diblokir peramban ini. Ketuk tombol di bawah untuk memilih foto.');
-            galleryInput.removeClass('hidden').attr('aria-label', 'Pilih foto');
+        const revealNativePicker = (input) => {
+            notifyPhoto('Kamera tidak dapat dibuka. Silakan pilih foto dari galeri.');
+            $(input).removeClass('hidden absolute h-px w-px opacity-0').addClass('block').removeAttr('aria-hidden');
         };
 
         const openGalleryInstead = (input) => {
             const row = $(input).data('photo-row');
             const gallery = row?.find('.photo-gallery')[0];
             if (!gallery) return;
-            // A retake that falls back must still replace the photo it was
-            // opened for, so carry the marker over to the gallery input.
             $(gallery).data('editing-photo', $(input).data('editing-photo'));
-            notifyPhoto('Kamera tidak dapat dibuka, memilih foto dari galeri.');
-            watchForDeadPicker(gallery, () => revealNativePicker($(gallery)));
+            watchForDeadPicker(gallery, () => revealNativePicker(gallery));
             gallery.click();
         };
 
-        // false = this device reports no camera, null = unknown, keep trying.
-        const cameraLooksAvailable = async () => {
-            if (!navigator.mediaDevices?.enumerateDevices) return null;
-            try {
-                const devices = await navigator.mediaDevices.enumerateDevices();
-                return devices.some((device) => device.kind === 'videoinput');
-            } catch (error) {
-                return null;
-            }
-        };
-
-        // Probed once at load. The check must NOT sit between the tap and
-        // input.click(): an await there breaks the user-gesture chain and
-        // strict WebViews then refuse the click outright.
         let cameraStatus = null;
-        cameraLooksAvailable().then((value) => { cameraStatus = value; });
+        if (navigator.mediaDevices?.enumerateDevices) {
+            navigator.mediaDevices.enumerateDevices().then((devices) => {
+                cameraStatus = devices.some((device) => device.kind === 'videoinput');
+            }).catch(() => {});
+        }
 
         photoModal.find('.photo-modal-camera').on('click', function () {
             const row = photoModal.data('row');
@@ -405,13 +392,14 @@
             if (row) $(input).data('photo-row', row);
             closePhotoModal();
 
+            // Reset the picker so mobile browsers reopen the camera on every tap.
+            input.value = '';
             if (cameraStatus === false) {
                 openGalleryInstead(input);
-                return;
+            } else {
+                watchForDeadPicker(input, () => openGalleryInstead(input));
+                input.click();
             }
-
-            watchForDeadPicker(input, () => openGalleryInstead(input));
-            input.click();
         });
 
         photoModal.find('.photo-modal-gallery').on('click', function () {
@@ -421,6 +409,8 @@
             if (input) {
                 $(input).data('editing-photo', editingPhoto);
                 closePhotoModal();
+                // Reset the picker so selecting the same source again still fires change.
+                input.value = '';
                 input.click();
             }
         });
@@ -444,8 +434,11 @@
             bind(row);
             renumber();
         });
+        let checkpointUploadInProgress = false;
         $('#form-cp').on('submit', async function (event) {
             event.preventDefault();
+            if (checkpointUploadInProgress) return;
+            checkpointUploadInProgress = true;
             const form = this;
             if (!document.getElementById('checkpoint-upload-modal')) {
                 document.body.insertAdjacentHTML('beforeend', `<div id="checkpoint-upload-modal" class="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/65 p-4" role="dialog" aria-modal="true" aria-labelledby="checkpoint-upload-title"><div class="w-full max-w-md overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg"><div class="h-1 bg-slate-100"><div id="checkpoint-upload-line" class="h-full w-0 bg-sky-600 transition-[width] duration-200 ease-out"></div></div><div class="p-6"><div class="flex items-start gap-3"><i class="ri-upload-2-line mt-0.5 text-xl text-sky-600"></i><div><h2 id="checkpoint-upload-title" class="text-lg font-bold text-slate-900">Mengunggah foto</h2><p class="mt-1 text-sm leading-5 text-slate-500">Jangan meninggalkan halaman sampai upload selesai.</p></div></div><div class="mt-6 flex items-end justify-between"><p id="checkpoint-upload-status" class="text-sm font-semibold text-slate-800">Menyiapkan...</p><p id="checkpoint-upload-percent" class="text-xl font-bold tabular-nums text-sky-600">0%</p></div><div class="mt-2 h-2 overflow-hidden rounded-sm bg-slate-100"><div id="checkpoint-upload-progress" class="h-full w-0 rounded-sm bg-sky-600 transition-[width] duration-200 ease-out"></div></div><p class="mt-4 text-xs text-slate-500">Jangan tutup atau refresh halaman.</p></div></div></div>`);
@@ -467,18 +460,58 @@
             });
             const totalBytes = uploads.reduce((total, upload) => total + upload.file.size, 0);
             if (totalBytes > 20 * 1024 * 1024) {
+                leaving = false;
+                window.removeEventListener('beforeunload', warnLeaving);
+                modal.remove();
                 window.showAppToast?.('error', 'Total ukuran foto maksimal 20 MB per simpan.');
                 return;
             }
             const button = $('#submit-job').prop('disabled', true).text('Mengunggah foto...');
             const csrf = document.querySelector('meta[name="csrf-token"]')?.content || form.querySelector('[name="_token"]').value;
             const chunkSize = 1024 * 1024;
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+            const generateUploadId = () => {
+                if (globalThis.crypto?.randomUUID) return crypto.randomUUID();
+                if (!globalThis.crypto?.getRandomValues) throw new Error('Browser tidak mendukung upload aman. Gunakan HTTPS dan browser terbaru.');
+                const bytes = new Uint8Array(16);
+                crypto.getRandomValues(bytes);
+                bytes[6] = (bytes[6] & 0x0f) | 0x40;
+                bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+                return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+            };
+            const uploadRequest = async (url, body) => {
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                    const controller = new AbortController();
+                    const timeout = setTimeout(() => controller.abort(), 30000);
+                    try {
+                        const response = await fetch(url, { method: 'POST', body, credentials: 'same-origin', signal: controller.signal, headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' } });
+                        if (response.ok) return response;
+                        let message = `Upload gagal (HTTP ${response.status})`;
+                        try {
+                            const payload = await response.clone().json();
+                            message = payload.message || message;
+                        } catch (_) {
+                            // Gunakan pesan status jika respons bukan JSON.
+                        }
+                        const error = new Error(message);
+                        error.status = response.status;
+                        throw error;
+                    } catch (error) {
+                        const retryable = !error.status || error.status === 408 || error.status === 429 || error.status >= 500;
+                        if (!retryable || attempt === 3) throw error;
+                        await sleep(1000 * 2 ** (attempt - 1));
+                    } finally {
+                        clearTimeout(timeout);
+                    }
+                }
+            };
             try {
                 const totalChunks = uploads.reduce((sum, { file }) => sum + Math.ceil(file.size / chunkSize), 0);
                 let completedChunks = 0;
                 status.textContent = `Menyiapkan ${uploads.length} foto...`;
                 for (const [fileIndex, { file, input }] of uploads.entries()) {
-                    const uploadId = crypto.randomUUID();
+                    const uploadId = generateUploadId();
                     const total = Math.ceil(file.size / chunkSize);
                     const row = $(input).closest('.job-row');
                     const rowIndex = row.attr('data-stable-index') || '0';
@@ -487,8 +520,7 @@
                         const body = new FormData();
                         body.append('_token', csrf); body.append('upload_id', uploadId); body.append('chunk', i); body.append('total', total);
                         body.append('file', file.slice(i * chunkSize, Math.min(file.size, (i + 1) * chunkSize)), file.name);
-                        const response = await fetch('{{ route('checkpoint-upload.chunk') }}', { method: 'POST', body });
-                        if (!response.ok) throw new Error('Chunk upload gagal');
+                        await uploadRequest('{{ route('checkpoint-upload.chunk') }}', body);
                         completedChunks++;
                         const value = Math.round(completedChunks / totalChunks * 100);
                         progress.style.width = `${value}%`;
@@ -496,9 +528,7 @@
                         percent.textContent = `${value}%`;
                     }
                     const complete = new FormData(); complete.append('_token', csrf); complete.append('upload_id', uploadId);
-                    const response = await fetch('{{ route('checkpoint-upload.complete') }}', { method: 'POST', body: complete });
-                    if (!response.ok) throw new Error('Assembly foto gagal');
-                    const token = (await response.json()).token;
+                    const token = (await (await uploadRequest('{{ route('checkpoint-upload.complete') }}', complete)).json()).token;
                     const hidden = document.createElement('input'); hidden.type = 'hidden'; hidden.name = `img_token[${rowIndex}][]`; hidden.value = token; form.appendChild(hidden);
                 }
                 form.querySelectorAll('input[type="file"]').forEach((input) => {
@@ -512,6 +542,7 @@
                 leaving = false;
                 window.removeEventListener('beforeunload', warnLeaving);
                 modal.remove();
+                checkpointUploadInProgress = false;
                 button.prop('disabled', false).text('Simpan pekerjaan');
                 window.showAppToast?.('error', error.message || 'Upload foto gagal.');
             }

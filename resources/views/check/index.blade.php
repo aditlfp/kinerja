@@ -88,7 +88,7 @@
                         @php
                             // Pekan ditutup: hanya tanggal yang punya catatan evaluasi
                             // yang masih bisa dibuka untuk diperbaiki.
-                            $isOwner = \App\Models\CheckPoint::whereKey($item['recordId'])->where('user_id', Auth::id())->exists();
+                            $isOwner = $item['isOwner'];
                             $pendingUrl = ! $isOwner || ($reportLocked && ! $item['hasNote'])
                                 ? route('checkpoint-user.history.show', ['id' => $item['recordId']])
                                 : route('checkpoint-user.edit', [
@@ -186,7 +186,7 @@
                     if ($hasRecord) {
                         // Hari dengan catatan evaluasi tetap bisa diedit walau pekan
                         // sudah ditutup; hari lain hanya bisa dibaca.
-                        $isOwner = \App\Models\CheckPoint::whereKey($item['recordId'])->where('user_id', Auth::id())->exists();
+                        $isOwner = $item['isOwner'];
                         $cellHref = ! $isOwner
                             ? route('checkpoint-user.create', ['tanggal' => $date->format('Y-m-d')])
                             : ($reportLocked && ! $item['hasNote']
