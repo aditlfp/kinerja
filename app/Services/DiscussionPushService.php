@@ -67,6 +67,45 @@ class DiscussionPushService
         }
     }
 
+    /** @param array<string, string> $data */
+    public function sendToAllDevices(string $title, string $body, array $data): void
+    {
+        $project = config('services.firebase.project_id');
+        $path = config('services.firebase.service_account_path');
+        if (! is_string($project) || $project === '' || ! is_string($path) || ! is_file($path)) {
+            Log::warning('FCM release notification skipped because Firebase is not configured.');
+            return;
+        }
+
+        try {
+            $accessToken = $this->accessToken($path);
+            foreach (MobilePushToken::query()->cursor() as $device) {
+                try {
+                    $response = Http::withToken($accessToken)->timeout(4)->post(
+                        'https://fcm.googleapis.com/v1/projects/'.rawurlencode($project).'/messages:send',
+                        ['message' => [
+                            'fid' => $device->installation_id,
+                            'notification' => ['title' => $title, 'body' => $body],
+                            'data' => $data,
+                            'android' => ['priority' => 'high'],
+                        ]],
+                    );
+                    if ($response->successful()) continue;
+                    $details = $response->json('error.details', []);
+                    $invalid = collect(is_array($details) ? $details : [])
+                        ->contains(fn ($detail) => is_array($detail)
+                            && ($detail['errorCode'] ?? null) === 'UNREGISTERED');
+                    if ($invalid) $device->delete();
+                    else Log::warning('FCM release push failed', ['status' => $response->status()]);
+                } catch (Throwable $error) {
+                    Log::warning('FCM release push request failed', ['error' => $error->getMessage()]);
+                }
+            }
+        } catch (Throwable $error) {
+            Log::warning('FCM release push setup failed', ['error' => $error->getMessage()]);
+        }
+    }
+
     private function accessToken(string $path): string
     {
         return Cache::remember('firebase-discussion-oauth-'.hash('sha256', $path), now()->addMinutes(50), function () use ($path): string {

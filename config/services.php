@@ -35,5 +35,8 @@ return [
         'project_id' => env('FIREBASE_PROJECT_ID'),
         'service_account_path' => env('FIREBASE_SERVICE_ACCOUNT_PATH'),
     ],
+    'github_release' => [
+        'webhook_secret' => env('RELEASE_WEBHOOK_SECRET'),
+    ],
 
 ];
