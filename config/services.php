@@ -36,7 +36,7 @@ return [
         'service_account_path' => env('FIREBASE_SERVICE_ACCOUNT_PATH'),
     ],
     'github_release' => [
-        'webhook_secret' => env('GITHUB_RELEASE_WEBHOOK_SECRET'),
+        'webhook_secret' => env('RELEASE_WEBHOOK_SECRET'),
     ],
 
 ];
