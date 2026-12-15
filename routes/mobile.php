@@ -11,6 +11,8 @@ Route::prefix('mobile/v1')->group(function () {
     Route::post('login', [SessionController::class, 'login'])->middleware('throttle:10,1');
     Route::middleware(['auth:sanctum', EmployeeMenu::class, 'apdt'])->group(function () {
         Route::post('logout', [SessionController::class, 'logout']);
+        Route::get('session', fn () => response()->json(['ok' => true])->header('Cache-Control', 'no-store'))
+            ->middleware('throttle:30,1');
         Route::post('push-tokens', [PushTokenController::class, 'store'])->middleware('throttle:20,1');
         Route::delete('push-tokens', [PushTokenController::class, 'destroy']);
         Route::get('dashboard', [DashboardController::class, 'index'])->name('mobile.employee.dashboard');
