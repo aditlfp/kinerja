@@ -17,3 +17,6 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
     return $request->user();
 });
 require __DIR__.'/mobile.php';
+
+Route::post('/mobile/v1/releases/android', \App\Http\Controllers\Mobile\ReleaseNotificationController::class)
+    ->middleware('throttle:10,1');
