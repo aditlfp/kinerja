@@ -24,10 +24,17 @@ class EmployeeDashboard
         $user = $data['user'];
         $contract = $data['kontrak'];
         $internal = (int) $user->kerjasama_id === 1;
-        $status = !$data['hasRecentAbsensi'] ? 'absent' : ($data['absenP'] ? 'working' : 'finished');
+        $active = $data['absenP'] ?? null;
+        $status = $active ? 'working' : ($data['hasRecentAbsensi'] ? 'finished' : 'absent');
+        $window = $active ? \App\Services\AttendanceWindows::checkout($active, $user) : null;
         $contractStatus = $contract?->isActive() ? 'active' : ($contract?->isPending() ? 'pending' : ($contract?->isProses() ? 'processing' : null));
         return response()->json([
             'name' => $user->nama_lengkap, 'server_time' => now()->toIso8601String(),
+            'checkout' => $window ? [
+                'id' => $active->id,
+                'opens_at' => $window[0]->toIso8601String(),
+                'closes_at' => $window[1]->toIso8601String(),
+            ] : null,
             'attendance_status' => $status, 'leave_status' => $data['izin'] ? $data['statusMessage'] : null,
             'show_slip_notice' => $data['showSlipNotification'], 'slip_period' => $data['slipNotificationPeriod'],
             'contract_status' => $contractStatus,

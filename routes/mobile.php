@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('mobile/v1')->group(function () {
     Route::post('login', [SessionController::class, 'login'])->middleware('throttle:10,1');
     Route::middleware(['auth:sanctum', EmployeeMenu::class, 'apdt'])->group(function () {
+        Route::get('reminders', \App\Http\Controllers\Mobile\ReminderController::class);
         Route::post('logout', [SessionController::class, 'logout']);
         Route::get('session', fn () => response()->json(['ok' => true])->header('Cache-Control', 'no-store'))
             ->middleware('throttle:30,1');

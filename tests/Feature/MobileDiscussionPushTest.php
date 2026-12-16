@@ -10,7 +10,7 @@ use App\Models\Jabatan;
 use App\Models\MobilePushToken;
 use App\Models\User;
 use App\Services\DiscussionPushService;
-use App\Services\WeeklyPerformancePushService;
+use App\Http\Controllers\Mobile\ReminderController;
 use App\Services\WorkOrderService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -120,58 +120,51 @@ class MobileDiscussionPushTest extends TestCase
         $this->assertSame((string) $order->id, $calls[0]['data']['work_order_id']);
     }
 
-    public function test_weekly_push_lists_only_missing_weekdays_and_skips_completed_week(): void
+    public function test_local_reminders_skip_completed_weeks_and_past_times(): void
     {
-        MobilePushToken::query()->delete();
         $employee = $this->user('STAFF');
-        MobilePushToken::create(['user_id' => $employee->id, 'installation_id' => 'weekly-test',
-            'platform' => 'android', 'last_seen_at' => now()]);
         $batch = CheckPoint::create(['user_id' => $employee->id, 'divisi_id' => $employee->devisi_id,
             'type_check' => 'dikerjakan']);
         foreach (['2026-12-14', '2026-12-15', '2026-12-17'] as $date) {
             $batch->items()->create(['tanggal' => $date, 'input_manual' => 'Tes', 'approve_status' => 'proccess']);
         }
 
-        $calls = [];
-        $push = Mockery::mock(DiscussionPushService::class);
-        $push->shouldReceive('sendMessage')->once()->andReturnUsing(function ($users, $title, $body, $data) use (&$calls): void {
-            $calls[] = compact('title', 'body', 'data');
-        });
-        app()->instance(DiscussionPushService::class, $push);
-        $friday = Carbon::parse('2026-12-18 08:00:00');
-        Cache::forget('performance-reminder:2026-12-18:'.$employee->id);
-        $service = app(WeeklyPerformancePushService::class);
-        $this->assertSame(1, $service->send($friday));
-        $this->assertSame(0, $service->send($friday));
-        $this->assertSame('2026-12-16,2026-12-18', $calls[0]['data']['missing_dates']);
-        $this->assertStringContainsString('Rabu 16/12', $calls[0]['body']);
+        $plan = app(ReminderController::class);
+        $friday = Carbon::parse('2026-12-18 08:00:00', 'Asia/Jakarta');
+        $before = $friday->copy()->subMinute();
+        $end = $friday->copy()->addDays(2);
+        $events = $plan->weekly($employee, $before, $end);
+        $this->assertCount(2, $events);
+        $this->assertSame('2026-12-16,2026-12-18', $events[0]['missing_dates']);
+        $this->assertStringContainsString('Rabu 16/12', $events[0]['body']);
+        $this->assertSame($friday->getTimestampMs(), $events[0]['at']);
+        $this->assertSame($friday->copy()->addDay()->getTimestampMs(), $events[1]['at']);
+        $this->assertStringContainsString('batas akhir', $events[1]['body']);
+        $this->assertSame([$events[1]], $plan->weekly($employee, $friday->copy()->addDay(), $end));
+        $this->assertSame([], $plan->weekly($employee, $before, $friday));
 
         foreach (['2026-12-16', '2026-12-18'] as $date) {
             $batch->items()->create(['tanggal' => $date, 'input_manual' => 'Tes', 'approve_status' => 'proccess']);
         }
-        $this->assertSame(0, $service->send(Carbon::parse('2026-12-19 08:00:00')));
-        Cache::forget('performance-reminder:2026-12-18:'.$employee->id);
+        $this->assertSame([], $plan->weekly($employee, $before, $end));
     }
 
-    public function test_saturday_push_warns_about_deadline_when_evidence_is_missing(): void
+    public function test_device_plan_is_limited_to_the_current_session(): void
     {
-        MobilePushToken::query()->delete();
         $employee = $this->user('STAFF');
-        MobilePushToken::create(['user_id' => $employee->id, 'installation_id' => 'saturday-test',
-            'platform' => 'android', 'last_seen_at' => now()]);
-        $calls = [];
-        $push = Mockery::mock(DiscussionPushService::class);
-        $push->shouldReceive('sendMessage')->once()->andReturnUsing(function ($users, $title, $body, $data) use (&$calls): void {
-            $calls[] = compact('title', 'body', 'data');
-        });
-        app()->instance(DiscussionPushService::class, $push);
-        Cache::forget('performance-reminder:2026-12-19:'.$employee->id);
-
-        $this->assertSame(1, app(WeeklyPerformancePushService::class)->send(Carbon::parse('2026-12-19 08:00:00')));
-        $this->assertSame('performance_reminder', $calls[0]['data']['type']);
-        $this->assertSame('2026-12-14,2026-12-15,2026-12-16,2026-12-17,2026-12-18', $calls[0]['data']['missing_dates']);
-        $this->assertStringContainsString('batas akhir', $calls[0]['body']);
-        Cache::forget('performance-reminder:2026-12-19:'.$employee->id);
+        $expiry = now()->addDays(10)->startOfSecond();
+        $employee->withAccessToken(new \Laravel\Sanctum\PersonalAccessToken(['expires_at' => $expiry]));
+        $response = app(ReminderController::class)($this->request($employee, [], 'GET'));
+        $data = $response->getData(true);
+        $this->assertSame($employee->id, $data['user']);
+        $this->assertSame($expiry->getTimestampMs(), $data['expires']);
+        $this->assertNull($data['shift']);
+        $this->assertNotEmpty($data['events']);
+        $this->assertSame(array_unique(array_column($data['events'], 'id')), array_column($data['events'], 'id'));
+        foreach ($data['events'] as $event) {
+            $this->assertSame('performance_reminder', $event['type']);
+            $this->assertLessThanOrEqual($data['expires'], $event['until']);
+        }
     }
 
     private function request(User $user, array $data, string $method = 'POST'): Request
