@@ -15,7 +15,6 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 class DashboardController extends Controller
@@ -498,94 +497,37 @@ class DashboardController extends Controller
 
         $user = Auth::user();
         $now = Carbon::now();
-        $absenQueryBase = Absensi::with(['user', 'shift', 'kerjasama', 'tipeAbsensi'])
+        $absenQueryBase = Absensi::query()
             ->where('user_id', $user->id)
             ->whereNull('absensi_type_pulang')
             ->where('created_at', '>=', $now->copy()->subHours(24))
-            ->latest()
+            ->latest('id')
             ->first();
         if (!$absenQueryBase) {
             return response()->json(['sholat_sekarang' => 'kosong']);
         }
 
-        $statusSholat = $absenQueryBase->status_sholat;
-
-        $date = Carbon::now()->format('d-m-Y');
-
-        $response = Http::withHeaders([
-            'Accept-Encoding' => '',
-        ])->get("https://api.aladhan.com/v1/timings/{$date}", [
-            'latitude' => $lat,
-            'longitude' => $lon,
-            'method' => '3',
-            'shafaq' => 'general',
-            'tune' => '5,3,5,7,9,-1,0,8,-6', // %2C otomatis di-encode oleh Laravel menjadi koma
-            'school' => '0',
-            'midnightMode' => '0',
-            'timezonestring' => '', // Kosongkan agar API mendeteksi timezone otomatis berdasarkan koordinat GPS user
-            'latitudeAdjustmentMethod' => '1',
-            'calendarMethod' => 'UAQ',
-            'iso8601' => 'false',
-        ]);
-
-        if ($response->successful()) {
-            // 1. Ambil data timings dan timezone dari response API
-            $timings = $response->json('data.timings');
-            $timezone = $response->json('data.meta.timezone');
-
-            // 2. Ambil waktu sekarang berdasarkan timezone lokasi user
-            $now = Carbon::now($timezone);
-
-            // 3. Konversi string jam sholat menjadi objek Carbon penuh
-            $subuh = Carbon::createFromFormat('H:i', $timings['Fajr'], $timezone);
-            $zuhur = Carbon::createFromFormat('H:i', $timings['Dhuhr'], $timezone);
-            $ashar = Carbon::createFromFormat('H:i', $timings['Asr'], $timezone);
-            $maghrib = Carbon::createFromFormat('H:i', $timings['Maghrib'], $timezone);
-            $isya = Carbon::createFromFormat('H:i', $timings['Isha'], $timezone);
-
-            // 4. Logika penentuan nama waktu sholat dengan gap 15 menit sebelum waktu berikutnya
-            $subuhMulai = $subuh->copy()->subMinutes(10);
-            $subuhSelesai = $subuh->copy()->addMinutes(90);
-
-            $zuhurMulai = $zuhur->copy()->subMinutes(10);
-            $zuhurSelesai = $zuhur->copy()->addMinutes(90);
-
-            $asharMulai = $ashar->copy()->subMinutes(10);
-            $asharSelesai = $ashar->copy()->addMinutes(90);
-
-            $maghribMulai = $maghrib->copy()->subMinutes(10);
-            $maghribSelesai = $maghrib->copy()->addMinutes(45);
-
-            $isyaMulai = $isya->copy()->subMinutes(10);
-            $isyaSelesai = $isya->copy()->addMinutes(120);
-
-            $sholatSekarang = null;
-
-            if ($now->between($subuhMulai, $subuhSelesai) && $statusSholat->Subuh == 0) {
-                $sholatSekarang = 'Subuh';
-            } elseif ($now->between($zuhurMulai, $zuhurSelesai) && $statusSholat->Zuhur == 0) {
-                $sholatSekarang = 'Zuhur';
-            } elseif ($now->between($asharMulai, $asharSelesai) && $statusSholat->Ashar == 0) {
-                $sholatSekarang = 'Ashar';
-            } elseif ($now->between($maghribMulai, $maghribSelesai) && $statusSholat->Maghrib == 0) {
-                $sholatSekarang = 'Maghrib';
-            } elseif ($now->between($isyaMulai, $isyaSelesai) && $statusSholat->Isya == 0) {
-                $sholatSekarang = 'Isya';
-            }
-
-            // 5. Sertakan jadwal Dzuhur agar aplikasi menampilkan jam absen siang.
-            return response()->json([
-                'sholat_sekarang' => $sholatSekarang ?? 'kosong',
-                'zuhur_window' => [
-                    'start' => $zuhurMulai->format('H:i'),
-                    'end' => $zuhurSelesai->format('H:i'),
-                    'timezone' => $timezone,
-                    'date' => $now->toDateString(),
-                    'recorded' => (bool) $statusSholat->Zuhur,
-                ],
-            ]);
+        $status = $absenQueryBase->status_sholat;
+        try {
+            $windows = \App\Services\AttendanceWindows::prayers($lat, $lon, $now);
+        } catch (\Throwable $e) {
+            return response()->json(['message' => 'Jadwal sholat belum tersedia. Coba lagi.'], 503);
         }
-
-        return response()->json($response->json(), $response->status());
+        $current = 'kosong';
+        foreach ($windows as $name => [$from, $until]) {
+            if (!$status->$name && $now->betweenIncluded($from, $until)) {
+                $current = $name;
+                break;
+            }
+        }
+        [$start, $end] = $windows['Zuhur'];
+        return response()->json([
+            'sholat_sekarang' => $current,
+            'zuhur_window' => [
+                'start' => $start->format('H:i'), 'end' => $end->format('H:i'),
+                'timezone' => $start->timezoneName, 'date' => $start->toDateString(),
+                'recorded' => (bool) $status->Zuhur,
+            ],
+        ]);
     }
 }

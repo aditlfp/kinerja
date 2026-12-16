@@ -80,11 +80,7 @@ class AttendanceController extends Controller
 
     private function canCheckOut(Absensi $entry, User $user): bool
     {
-        if (!$entry->shift) return false;
-        if ((int)$user->devisi_id === 12) return now()->gte($entry->created_at->copy()->addMinutes(390));
-        $end = $entry->created_at->copy()->setTimeFromTimeString($entry->shift->jam_end);
-        if (($entry->shift->is_overnight || $end->hour <= 4) && $end->lt($entry->created_at)) $end->addDay();
-        return now()->betweenIncluded($end->copy()->subMinutes(90), $end->copy()->addHours(6));
+        return \App\Services\AttendanceWindows::canCheckout($entry, $user);
     }
 
     private function saveImage(Request $request, string $field, string $folder, bool $thumbnail = false): string
