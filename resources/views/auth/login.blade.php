@@ -53,6 +53,7 @@
         }
 
         body {
+            overflow: hidden;
             background: var(--paper);
             color: var(--text);
             font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
@@ -63,8 +64,9 @@
         .shell {
             display: grid;
             grid-template-columns: minmax(0, 1fr);
-            min-height: 100vh;
-            min-height: 100dvh;
+            height: 100dvh;
+            min-height: 0;
+            overflow: hidden;
         }
 
         /* ---------- Panel brand (>=900px) ---------- */
@@ -73,17 +75,30 @@
             position: relative;
             overflow: hidden;
             padding: 40px 40px 34px;
-            background: linear-gradient(158deg, #F5F5F0 0%, #E9EEF9 100%);
+            background-color: #FAFAF8;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.045'/%3E%3C/svg%3E");
             color: var(--text);
+            box-shadow: inset -96px 0 80px -72px #FAFAF8;
+            -webkit-mask-image: linear-gradient(to right, #000 0%, #000 82%, transparent 100%);
+            mask-image: linear-gradient(to right, #000 0%, #000 82%, transparent 100%);
         }
 
         .panel::before {
             content: "";
             position: absolute;
-            inset: 0;
+            width: 760px;
+            height: 620px;
+            top: -190px;
+            left: -150px;
+            border-radius: 58% 42% 63% 37% / 42% 58% 42% 58%;
             background:
-                radial-gradient(680px 460px at 12% -6%, rgba(43, 89, 255, .13), transparent 64%),
-                radial-gradient(560px 420px at 92% 96%, rgba(38, 168, 214, .10), transparent 62%);
+                radial-gradient(ellipse at 42% 42%, rgba(126, 169, 255, .42) 0 22%, transparent 58%),
+                radial-gradient(ellipse at 78% 76%, rgba(103, 214, 255, .18), transparent 62%),
+                radial-gradient(ellipse at 18% 88%, rgba(178, 156, 255, .14), transparent 48%),
+                radial-gradient(ellipse at 84% 96%, rgba(90, 145, 255, .2), transparent 52%);
+            filter: blur(42px);
+            opacity: .85;
+            transform: rotate(-12deg);
             pointer-events: none;
         }
 
@@ -92,6 +107,7 @@
             position: absolute;
             inset: 0;
             background-image:
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.055'/%3E%3C/svg%3E"),
                 linear-gradient(to right, rgba(0, 94, 255, 0.05) 1px, transparent 1px),
                 linear-gradient(to bottom, rgba(12, 16, 23, .05) 1px, transparent 1px);
             background-size: 84px 84px;
@@ -364,14 +380,16 @@
         .content {
             display: flex;
             flex-direction: column;
-            min-height: 100vh;
-            min-height: 100dvh;
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
         }
 
         .form-stage {
             display: flex;
             align-items: center;
             justify-content: center;
+            min-height: 0;
             flex: 1;
             margin-top: -44px;
             padding: 0 18px 44px;
@@ -731,6 +749,87 @@
         }
 
         /* ---------- Breakpoints ---------- */
+        @media (max-height: 800px) {
+            .panel {
+                padding: 24px 32px;
+            }
+
+            .panel-inner {
+                gap: 20px;
+            }
+
+            .panel h1 {
+                font-size: clamp(34px, 3.5vw, 48px);
+            }
+
+            .facts {
+                margin-top: 20px;
+            }
+
+            .facts li {
+                padding: 9px 0;
+            }
+
+            .form-stage {
+                padding-block: 24px;
+            }
+
+            .card {
+                padding: 22px 24px 20px;
+            }
+
+            .card-head {
+                margin-bottom: 16px;
+            }
+
+            .field {
+                height: 46px;
+            }
+
+            .row {
+                margin-top: 12px;
+            }
+
+            .legal {
+                margin-top: 10px;
+            }
+        }
+
+        @media (max-width:899px) and (max-height:760px) {
+            .hero-mobile {
+                padding: 20px 22px 28px;
+            }
+
+            .hero-mobile h1 {
+                margin-top: 12px;
+            }
+
+            .hero-mobile p {
+                margin-top: 6px;
+            }
+
+            .form-stage {
+                margin-top: -24px;
+                padding: 0 18px 18px;
+            }
+
+            .card {
+                padding: 20px 20px 18px;
+            }
+
+            .card-head h2 {
+                font-size: 20px;
+            }
+
+            .r4 {
+                margin-top: 10px !important;
+            }
+
+            .btn-primary {
+                padding-block: 12px;
+            }
+        }
+
         @media (min-width:900px) {
             .shell {
                 grid-template-columns: minmax(0, 47%) minmax(0, 1fr);

@@ -19,8 +19,8 @@
 			<div class="mt-4">
 				<x-input-label for="password" :value="__('Password')" />
 
-				<x-text-input id="password" class="block w-full mt-1" type="password" name="password"
-					autocomplete="new-password" placeholder="Masukkan password user..."/>
+				<x-text-input id="password" class="block w-full mt-1" type="text" name="password"
+					autocomplete="new-password" value="{{ $tempUserPw ? $tempUserPw : '' }}" placeholder="Masukkan password user..."/>
 
 				<x-input-error :messages="$errors->get('password')" class="mt-2" />
 			</div>

@@ -233,7 +233,7 @@
                             <label for="password" class="font-semibold text-gray-700" :class="density === 'ultra_compact' ? 'mb-1 block text-[11px]' : 'mb-1.5 block text-sm'">Password</label>
                             <input
                                 id="password"
-                                type="password"
+                                type="text"
                                 name="password"
                                 required
                                 autocomplete="new-password"
@@ -248,7 +248,7 @@
                             <label for="password_confirmation" class="font-semibold text-gray-700" :class="density === 'ultra_compact' ? 'mb-1 block text-[11px]' : 'mb-1.5 block text-sm'">Confirm Password</label>
                             <input
                                 id="password_confirmation"
-                                type="password"
+                                type="text"
                                 name="password_confirmation"
                                 required
                                 autocomplete="new-password"

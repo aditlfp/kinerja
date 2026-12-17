@@ -167,9 +167,12 @@ class UserController extends Controller
         $user = User::find($id);
         $dataUser = User::findOrFail($id);
         $jabatan = Jabatan::all();
+        $tempUserPw = TempUser::get()
+           ->map(fn ($temp) => json_decode($temp->data, true))
+           ->firstWhere('email', $user->email)['pw'] ?? null;
 
         if ($user != null) {
-            return view('admin.user.edit', compact('user', 'kerjasama', 'dev', 'dataUser', 'jabatan'));
+            return view('admin.user.edit', compact('user', 'kerjasama', 'dev', 'dataUser', 'jabatan', 'tempUserPw'));
         }
         toastError('Data tidak tidak ditemukan');
         return redirect()->back();

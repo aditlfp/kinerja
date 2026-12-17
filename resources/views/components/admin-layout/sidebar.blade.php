@@ -254,8 +254,8 @@
         <form action="{{ route('logout') }}" method="POST">
             @csrf
             <button type="submit" title="Logout"
-                class="m3-btn m3-btn--text m3-btn--block justify-start gap-3 text-(--md-sys-color-error) hover:bg-[color-mix(in_srgb,var(--md-sys-color-error)_8%,transparent)]">
-                <span class="material-symbols-outlined" aria-hidden="true">logout</span>
+                class="group m3-btn m3-btn--danger-tonal m3-btn--block justify-start gap-3 hover:-translate-y-0.5 hover:shadow-md">
+                <span class="material-symbols-outlined transition-transform duration-300 group-hover:-rotate-12" aria-hidden="true">logout</span>
                 <span x-show="sidebarOpen" x-cloak x-transition.opacity.duration.150ms class="text-sm">Logout</span>
             </button>
         </form>
