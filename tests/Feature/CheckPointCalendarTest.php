@@ -268,7 +268,7 @@ class CheckPointCalendarTest extends TestCase
         $index->assertOk();
         $history->assertOk();
 
-        $expectedKeys = ['date', 'hasData', 'recordId', 'hasWorkOrder', 'workOrderId',
+        $expectedKeys = ['date', 'hasData', 'recordId', 'isOwner', 'hasWorkOrder', 'workOrderId',
             'workOrderComplete', 'accepted', 'rejected', 'hasNote', 'total', 'counts'];
         $this->assertSame($expectedKeys, array_keys($index->viewData('calendar')->first()));
         $this->assertSame($expectedKeys, array_keys($history->viewData('calendar')->first()));

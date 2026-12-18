@@ -7,6 +7,8 @@ use App\Models\CheckPointItem;
 use App\Models\Divisi;
 use App\Models\Jabatan;
 use App\Models\User;
+use App\Services\CheckPointCalendarService;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +125,47 @@ class CheckPointIndexPendingTest extends TestCase
         $pattern = '/<a\s+href="([^"]+)"\s+data-pending-date="' . preg_quote($date, '/') . '"/';
 
         return preg_match($pattern, $html, $matches) === 1 ? $matches[1] : null;
+    }
+
+    public function test_friday_reminder_shows_each_employees_missing_dates(): void
+    {
+        $friday = Carbon::parse('2026-12-18 09:00');
+        $missing = $this->employee('Ayu Mingguan');
+        $owner = $this->employee('Budi Mingguan');
+        $participant = $this->employee('Citra Mingguan');
+        $director = $this->employee('Dian Mingguan');
+        $director->jabatan->update(['name_jabatan' => 'DIREKTUR']);
+        $board = $this->employee('Eka Mingguan');
+        $board->jabatan->update(['code_jabatan' => 'DIREKSI']);
+
+        $this->dayWithStatuses($missing, '2026-12-11', ['accept']);
+        $batch = $this->dayWithStatuses($owner, '2026-12-14', ['proccess']);
+        $batch->participants()->attach($participant->id);
+
+        foreach (range(15, 18) as $day) {
+            $this->dayWithStatuses($owner, "2026-12-$day", ['accept']);
+        }
+        $this->dayWithStatuses($participant, '2026-12-16', ['accept']);
+
+        $calendar = app(CheckPointCalendarService::class);
+        $names = $calendar->missingWeeklyEmployees($missing, $friday);
+        $this->assertSame([14, 15, 16, 17, 18], $names[$missing->id]['dates']->pluck('day')->all());
+        $this->assertSame([15, 17, 18], $names[$participant->id]['dates']->pluck('day')->all());
+        foreach ([$owner, $director, $board] as $excluded) {
+            $this->assertFalse($names->has($excluded->id), $excluded->nama_lengkap);
+        }
+        $this->assertTrue($calendar->missingWeeklyEmployees($missing, $friday->copy()->subDay())->isEmpty());
+
+        $data = [
+            'missingCheckpointEmployees' => $names->only([$participant->id]),
+        ];
+        $this->view('dashboard.partials.checkpoint-reminder-modal', $data + ['user' => $participant])
+            ->assertSee('Citra Mingguan')->assertSee('Isi sekarang')
+            ->assertSee('datetime="2026-12-15"', false)
+            ->assertDontSee('datetime="2026-12-14"', false)
+            ->assertDontSee('datetime="2026-12-16"', false);
+        $this->view('dashboard.partials.checkpoint-reminder-modal', $data + ['user' => $owner])
+            ->assertSee('Citra Mingguan')->assertDontSee('Isi sekarang');
     }
 
     public function test_only_dates_still_holding_unapproved_work_are_listed(): void

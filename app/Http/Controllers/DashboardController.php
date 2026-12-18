@@ -10,6 +10,7 @@ use App\Models\CheckPoint;
 use App\Models\Kontrak;
 use App\Models\News;
 use App\Models\User;
+use App\Services\CheckPointCalendarService;
 use App\Services\PerformanceRecapService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -121,7 +122,7 @@ class DashboardController extends Controller
         $endOfMonth = $now->copy()->endOfMonth();
 
         $missingCheckpointDates = collect();
-        if ($user->kerjasama_id == 1 && $now->isFriday()) {
+        if ($request->routeIs('mobile.employee.dashboard') && $user->kerjasama_id == 1 && $now->isFriday()) {
             $weekStart = $now->copy()->startOfWeek();
             $dates = collect();
             for ($date = $weekStart->copy(); $date->lte($now); $date->addDay()) {
@@ -196,6 +197,8 @@ class DashboardController extends Controller
             if ($request->routeIs('mobile.employee.dashboard')) {
                 return \App\Http\Controllers\Mobile\EmployeeDashboard::response($data);
             }
+            $data['missingCheckpointEmployees'] = app(CheckPointCalendarService::class)->missingWeeklyEmployees($user, $now);
+
             return view('dashboard', $data);
         }
     }

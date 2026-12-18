@@ -3,8 +3,10 @@
 namespace App\Services;
 
 use App\Models\CheckPoint;
+use App\Models\User;
 use App\Models\WorkOrder;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -25,6 +27,65 @@ use Illuminate\Support\Collection;
  */
 class CheckPointCalendarService
 {
+    /** @return Collection<int, array{name: string, dates: Collection<int, Carbon>}> Keyed by user ID. */
+    public function missingWeeklyEmployees(User $viewer, Carbon $now): Collection
+    {
+        if ((int) $viewer->kerjasama_id !== 1 || ! $now->isFriday()) {
+            return collect();
+        }
+
+        $start = $now->copy()->startOfWeek(Carbon::MONDAY);
+        $days = collect();
+        for ($day = $start->copy(); $day->lte($now); $day->addDay()) {
+            $days->put($day->toDateString(), $day->copy());
+        }
+
+        $weekly = fn ($relation) => $relation
+            ->select(['check_points.id', 'check_points.user_id', 'check_points.created_at'])
+            ->where(fn (Builder $query) => $this->inPeriod($query, $start, $now))
+            ->with('items:id,check_point_id,tanggal');
+        $titles = ['DIREKTUR', 'DIREKSI'];
+        $excluded = [...User::PLACEHOLDER_ACCOUNT_NAMES, ...$titles];
+        $management = fn (Builder $query) => $query->whereIn('code_jabatan', $titles)
+            ->orWhereIn('name_jabatan', $titles);
+
+        return User::query()
+            ->where('kerjasama_id', $viewer->kerjasama_id)
+            ->whereNotIn('name', $excluded)
+            ->whereNotIn('nama_lengkap', $excluded)
+            ->where(fn (Builder $query) => $query->whereNull('jabatan_id')->orWhere('jabatan_id', '!=', 24))
+            ->whereDoesntHave('jabatan', $management)
+            ->whereDoesntHave('divisi.jabatan', $management)
+            ->with(['checkPoint' => $weekly, 'sharedCheckPoints' => $weekly])
+            ->orderBy('nama_lengkap')
+            ->get(['id', 'nama_lengkap'])
+            ->keyBy('id')
+            ->map(function (User $employee) use ($days): array {
+                $filled = $employee->checkPoint->merge($employee->sharedCheckPoints)
+                    ->flatMap(fn (CheckPoint $batch) => $batch->dates)
+                    ->map->toDateString();
+
+                return [
+                    'name' => $employee->nama_lengkap,
+                    'dates' => $days->except($filled->all())->values(),
+                ];
+            })
+            ->filter(fn (array $employee) => $employee['dates']->isNotEmpty());
+    }
+
+    private function inPeriod(Builder $query, Carbon $start, Carbon $end): void
+    {
+        $query->where(function (Builder $batch) use ($start, $end): void {
+            $batch->whereBetween('check_points.created_at', [
+                $start->copy()->startOfDay(),
+                $end->copy()->endOfDay(),
+            ])->whereDoesntHave('items');
+        })->orWhereHas('items', fn (Builder $items) => $items->whereBetween('tanggal', [
+            $start->toDateString(),
+            $end->toDateString(),
+        ]));
+    }
+
     /**
      * Build the calendar rows for a single month of one user.
      *
@@ -134,21 +195,7 @@ class CheckPointCalendarService
                 $query->where('user_id', $userId)
                     ->orWhereHas('participants', fn ($participants) => $participants->whereKey($userId));
             })
-            ->where(function ($query) use ($start, $end): void {
-                $query->where(function ($emptyBatch) use ($start, $end): void {
-                    $emptyBatch
-                        ->whereBetween('created_at', [
-                            $start->copy()->startOfDay(),
-                            $end->copy()->endOfDay(),
-                        ])
-                        ->whereDoesntHave('items');
-                })->orWhereHas('items', function ($items) use ($start, $end): void {
-                    $items->whereBetween('tanggal', [
-                        $start->toDateString(),
-                        $end->toDateString(),
-                    ]);
-                });
-            })
+            ->where(fn (Builder $query) => $this->inPeriod($query, $start, $end))
             ->when($type, fn ($query) => $query->where('type_check', $type))
             // Shared batch remains the primary detail target for participants;
             // personal work is stored separately and does not replace it.
