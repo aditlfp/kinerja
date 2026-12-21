@@ -344,44 +344,6 @@
 
         photoModal.find('.photo-modal-close').on('click', closePhotoModal);
 
-        const notifyPhoto = (message) => {
-            window.showAppToast?.('info', message);
-        };
-
-        const watchForDeadPicker = (input, onDead) => {
-            let opened = false;
-            const markOpened = () => { opened = true; };
-            const settle = () => window.removeEventListener('blur', markOpened);
-            window.addEventListener('blur', markOpened);
-            input.addEventListener('change', settle, { once: true });
-            input.addEventListener('cancel', settle, { once: true });
-            setTimeout(() => {
-                window.removeEventListener('blur', markOpened);
-                if (!opened && input.files.length === 0) onDead();
-            }, 1800);
-        };
-
-        const revealNativePicker = (input) => {
-            notifyPhoto('Kamera tidak dapat dibuka. Silakan pilih foto dari galeri.');
-            $(input).removeClass('hidden absolute h-px w-px opacity-0').addClass('block').removeAttr('aria-hidden');
-        };
-
-        const openGalleryInstead = (input) => {
-            const row = $(input).data('photo-row');
-            const gallery = row?.find('.photo-gallery')[0];
-            if (!gallery) return;
-            $(gallery).data('editing-photo', $(input).data('editing-photo'));
-            watchForDeadPicker(gallery, () => revealNativePicker(gallery));
-            gallery.click();
-        };
-
-        let cameraStatus = null;
-        if (navigator.mediaDevices?.enumerateDevices) {
-            navigator.mediaDevices.enumerateDevices().then((devices) => {
-                cameraStatus = devices.some((device) => device.kind === 'videoinput');
-            }).catch(() => {});
-        }
-
         photoModal.find('.photo-modal-camera').on('click', function () {
             const row = photoModal.data('row');
             const editingPhoto = row?.data('editing-photo');
@@ -389,17 +351,11 @@
             if (!input) return;
 
             $(input).data('editing-photo', editingPhoto);
-            if (row) $(input).data('photo-row', row);
             closePhotoModal();
 
             // Reset the picker so mobile browsers reopen the camera on every tap.
             input.value = '';
-            if (cameraStatus === false) {
-                openGalleryInstead(input);
-            } else {
-                watchForDeadPicker(input, () => openGalleryInstead(input));
-                input.click();
-            }
+            input.click();
         });
 
         photoModal.find('.photo-modal-gallery').on('click', function () {
