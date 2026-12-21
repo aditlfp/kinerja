@@ -9,7 +9,7 @@ use Tests\TestCase;
 
 class EmployeeMenuTest extends TestCase
 {
-    public function test_only_requested_leader_cs_combination_is_eligible(): void
+    public function test_active_employees_are_eligible_regardless_of_position_or_division(): void
     {
         $user = new User;
         $user->forceFill(['role_id' => 1, 'status_id' => null,
@@ -18,8 +18,10 @@ class EmployeeMenuTest extends TestCase
 
         $this->assertTrue(\App\Http\Middleware\EmployeeMenu::eligible($user));
         $user->devisi_id = 8;
-        $this->assertFalse(\App\Http\Middleware\EmployeeMenu::eligible($user));
-        $user->devisi_id = 9;
+        $this->assertTrue(\App\Http\Middleware\EmployeeMenu::eligible($user));
+        $user->jabatan_id = 24;
+        $user->setRelation('jabatan', (new Jabatan)->forceFill(['code_jabatan' => 'DIREKSI']));
+        $this->assertTrue(\App\Http\Middleware\EmployeeMenu::eligible($user));
         $user->role_id = 2;
         $this->assertFalse(\App\Http\Middleware\EmployeeMenu::eligible($user));
         $user->role_id = 1;

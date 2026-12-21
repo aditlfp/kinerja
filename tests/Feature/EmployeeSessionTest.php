@@ -41,7 +41,7 @@ class EmployeeSessionTest extends TestCase
         $this->assertDatabaseCount('personal_access_tokens', 0);
     }
 
-    public function test_leader_cs_can_log_in_with_exact_role_and_division(): void
+    public function test_employee_can_log_in_with_any_position_and_division(): void
     {
         DB::table('jabatans')->insert(['id' => 10, 'code_jabatan' => 'CO-CS']);
         DB::table('divisis')->insert(['id' => 9, 'jabatan_id' => 10, 'name' => 'LEADER']);
@@ -50,6 +50,15 @@ class EmployeeSessionTest extends TestCase
             'status_id' => 1, 'jabatan_id' => 10, 'devisi_id' => 9]);
         $this->postJson('/api/mobile/v1/login', [
             'name' => 'leader-cs', 'password' => 'test-password',
+        ])->assertOk()->assertJsonStructure(['token']);
+
+        DB::table('jabatans')->insert(['id' => 24, 'code_jabatan' => 'DIREKSI']);
+        User::forceCreate(['name' => 'other-position',
+            'password' => Hash::make('test-password'), 'role_id' => 1,
+            'status_id' => 1, 'jabatan_id' => 24, 'devisi_id' => 8]);
+        Auth::forgetGuards();
+        $this->postJson('/api/mobile/v1/login', [
+            'name' => 'other-position', 'password' => 'test-password',
         ])->assertOk()->assertJsonStructure(['token']);
     }
 
