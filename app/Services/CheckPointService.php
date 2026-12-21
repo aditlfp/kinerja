@@ -10,7 +10,46 @@ use Illuminate\Validation\ValidationException;
 
 class CheckPointService
 {
-    public function __construct(private readonly CheckPointSyncService $syncService) {}
+    public function __construct(
+        private readonly CheckPointSyncService $syncService,
+        private readonly CheckPointReportWindow $window,
+    ) {}
+
+    private function prepareOrder(WorkOrder $order, Request $request): void
+    {
+        $date = $order->tanggal?->toDateString();
+        $dates = $request->input('tanggal');
+        if (! $order->canComplete() || ! is_array($dates) || ! $dates || ! collect($dates)->every(fn ($value) => $value === $date)) {
+            throw ValidationException::withMessages(['work_order_id' => 'Perintah sudah selesai atau tanggal tidak sesuai.']);
+        }
+
+        if (! $this->window->requiresOrderOnly($order)) {
+            return;
+        }
+
+        // The browser uses a stable row index, which need not start at zero.
+        $index = array_key_first($dates);
+        if (count($dates) !== 1 || ! is_int($index) || $index < 0) {
+            throw ValidationException::withMessages(['work_order_id' => 'Hanya satu perintah yang dapat diselesaikan.']);
+        }
+        $request->validate([
+            'work_mode' => 'nullable|in:individual',
+            'participant_ids' => 'prohibited',
+            'pekerjaan_id' => "sometimes|array:$index",
+            'pekerjaan_id.*' => 'nullable|in:manual',
+            'input_manual' => "sometimes|array:$index",
+            'deskripsi' => "sometimes|array:$index",
+            'deskripsi.*' => 'nullable|string',
+            'img' => "sometimes|array:$index",
+            'img_token' => "sometimes|array:$index",
+        ]);
+        $request->merge([
+            'pekerjaan_id' => [$index => 'manual'],
+            'input_manual' => [$index => $order->deskripsi],
+            'approve_status' => [$index => 'proccess'],
+            'note' => [],
+        ]);
+    }
 
     public function store(array $data, Request $request): CheckPoint
     {
@@ -26,8 +65,16 @@ class CheckPointService
         }
 
         return DB::transaction(function () use ($data, $request): CheckPoint {
+            $order = null;
+            if (isset($data['work_order_id'])) {
+                $order = WorkOrder::where('user_id', $request->user()->id)
+                    ->lockForUpdate()->findOrFail($data['work_order_id']);
+                $this->prepareOrder($order, $request);
+                $data['user_id'] = $request->user()->id;
+                $data['divisi_id'] = $request->user()->devisi_id;
+            }
             $checkpoint = null;
-            if ($request->input('work_mode') === 'shared' && (int) $data['divisi_id'] === 3) {
+            if (! $order && $request->input('work_mode') === 'shared' && (int) $data['divisi_id'] === 3) {
                 $checkpoint = CheckPoint::where('user_id', $data['user_id'])
                     ->whereDate('created_at', now()->toDateString())
                     ->whereHas('participants')
@@ -56,9 +103,7 @@ class CheckPointService
                 $checkpoint->participants()->sync($valid);
             }
 
-            if (! empty($data['work_order_id'])) {
-                WorkOrder::findOrFail($data['work_order_id'])->update(['has_complete' => 1]);
-            }
+            $order?->update(['has_complete' => true]);
 
             return $checkpoint;
         });

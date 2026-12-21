@@ -4,6 +4,8 @@
         $reportLocked = $checkReportWindow->blocks();
         $lockMessage = $checkReportWindow->message();
         $nextOpenAt = $checkReportWindow->nextOpenAt();
+        $pendingOrders = $pendingOrders ?? collect();
+        $ordersByDate = $pendingOrders->groupBy(fn ($order) => $order->tanggal->toDateString());
     @endphp
 
     <div class="mx-auto w-full max-w-5xl px-4 py-10 sm:px-8 lg:px-12">
@@ -23,6 +25,21 @@
                         class="ri-arrow-right-s-line text-xl"></i>                </a>
             </div>
         </div>
+
+        @if ($pendingOrders->isNotEmpty())
+            <details open class="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-900">
+                <summary class="cursor-pointer text-sm font-bold">Perintah kerja menunggu penyelesaian ({{ $pendingOrders->count() }})</summary>
+                <div class="mt-2 max-h-60 divide-y divide-amber-200 overflow-y-auto">
+                    @foreach ($pendingOrders as $order)
+                        <a class="flex items-center gap-3 py-3 text-sm" href="{{ route('checkpoint-user.create', ['work_order' => $order->id]) }}">
+                            <span class="shrink-0 font-semibold">{{ $order->tanggal->translatedFormat('d M Y') }}</span>
+                            <span class="min-w-0 flex-1 truncate">{{ $order->deskripsi }}</span>
+                            <span class="font-bold">Isi <i class="ri-arrow-right-line"></i></span>
+                        </a>
+                    @endforeach
+                </div>
+            </details>
+        @endif
 
         @if ($reportLocked || session('checkpoint_locked'))
             <div
@@ -180,8 +197,7 @@
                         $state = 'border-slate-200 bg-white text-slate-700';
                     }
 
-                    // Pekan ditutup: hari berisi bukti hanya bisa dibaca,
-                    // hari kosong tidak bisa diklik sama sekali.
+                    $pendingOrder = $ordersByDate->get($date->toDateString())?->first();
                     $hasRecord = $item['hasData'] && $item['recordId'];
                     if ($hasRecord) {
                         // Hari dengan catatan evaluasi tetap bisa diedit walau pekan
@@ -195,13 +211,15 @@
                                 'checkpoint_user' => $item['recordId'],
                                 'tanggal' => $date->format('Y-m-d'),
                             ]));
+                    } elseif ($pendingOrder) {
+                        $cellHref = route('checkpoint-user.create', ['work_order' => $pendingOrder->id]);
+                        $state = 'border-amber-300 bg-amber-50 text-amber-900';
                     } else {
                         $cellHref = $reportLocked
                             ? null
-                            : route('checkpoint-user.create', array_filter([
+                            : route('checkpoint-user.create', [
                                 'tanggal' => $date->format('Y-m-d'),
-                                'work_order' => $item['workOrderId'] ?? null,
-                            ]));
+                            ]);
                     }
 
                     $cellClass =

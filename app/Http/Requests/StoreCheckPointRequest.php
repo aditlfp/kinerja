@@ -16,7 +16,7 @@ class StoreCheckPointRequest extends FormRequest
         return [
             'user_id' => ['required', 'exists:users,id'],
             'divisi_id' => ['required'],
-            'work_order_id' => ['nullable', 'exists:work_orders,id'],
+            'work_order_id' => ['nullable', 'integer', 'exists:work_orders,id'],
             'type_check' => ['nullable', 'string'],
             'work_mode' => ['nullable', 'in:individual,shared'],
             'participant_ids' => ['nullable', 'array'],

@@ -19,6 +19,10 @@
 
     <x-checkpoint-status-row :counts="$item['counts']" :has-data="$item['hasData']" size="md" />
 
+@elseif ($pendingOrder ?? null)
+    <span class="text-[10px] font-semibold text-amber-800" title="Menunggu penyelesaian">
+        <i class="ri-time-line"></i> <span class="hidden sm:inline">Menunggu penyelesaian</span>
+    </span>
 @elseif ($item['hasWorkOrder'] ?? false)
 
     <span class="flex items-center gap-1 text-[9px] font-semibold text-amber-700 sm:text-[10px] md:text-xs">
