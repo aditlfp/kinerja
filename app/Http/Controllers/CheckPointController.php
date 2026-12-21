@@ -15,6 +15,7 @@ use App\Http\Requests\StoreCheckPointRequest;
 use App\Http\Requests\UpdateCheckPointRequest;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Auth;
 use Dompdf\Dompdf;
@@ -77,7 +78,7 @@ class CheckPointController extends Controller
 
     public function index(Request $request)
     {
-        $now = $request->filled('month') ? Carbon::createFromFormat('Y-m', $request->month) : Carbon::now();
+        $now = $request->filled('month') ? Carbon::createFromFormat('!Y-m', $request->month) : Carbon::now();
         $endMonth = $now->copy()->endOfMonth()->format('d');
         $today = $now->format('Y-m-d');
         $start = $now->copy()->startOfMonth();
@@ -95,7 +96,13 @@ class CheckPointController extends Controller
         $previousMonth = $start->copy()->subMonth()->format('Y-m');
         $nextMonth = $start->copy()->addMonth()->format('Y-m');
 
-        return view('check.index', compact('calendar', 'previousMonth', 'nextMonth', 'start', 'today', 'weekendDates', 'endMonth'));
+        $pendingOrders = WorkOrder::where('user_id', Auth::id())
+            ->where('has_complete', false)
+            ->where('tanggal', '<=', today()->toDateString())
+            ->orderBy('tanggal')->orderBy('id')
+            ->get(['id', 'tanggal', 'deskripsi']);
+
+        return view('check.index', compact('calendar', 'previousMonth', 'nextMonth', 'start', 'today', 'weekendDates', 'endMonth', 'pendingOrders'));
     }
 
 
@@ -108,12 +115,12 @@ class CheckPointController extends Controller
 
     public function create(Request $request)
     {
-        if ($denied = $this->reportWindow->reject()) {
+        if (! $request->filled('work_order') && ($denied = $this->reportWindow->reject())) {
             return $denied;
         }
 
         $workOrder = $request->filled('work_order')
-            ? WorkOrder::with(['creator', 'images'])->findOrFail($request->integer('work_order'))
+            ? WorkOrder::with(['creator', 'images'])->where('user_id', Auth::id())->findOrFail($request->integer('work_order'))
             : null;
 
         $selectedDate = $request->input(
@@ -121,7 +128,20 @@ class CheckPointController extends Controller
             $workOrder?->tanggal?->format('Y-m-d') ?? Carbon::today()->format('Y-m-d'),
         );
 
-        if ($denied = $this->reportWindow->rejectDate($selectedDate)) {
+        if ($workOrder && (! $workOrder->canComplete() || $selectedDate !== $workOrder->tanggal->toDateString())) {
+            toastError('Perintah sudah selesai atau tanggal perintah tidak sesuai.');
+            return to_route('checkpoint-user.index');
+        }
+        if ($workOrder && $this->reportWindow->requiresOrderOnly($workOrder)) {
+            return view('check.create', [
+                'workOrder' => $workOrder,
+                'selectedDate' => $selectedDate,
+                'orderOnly' => true,
+                'pcp' => collect(),
+                'sharedCheckpoints' => collect(),
+            ]);
+        }
+        if (! $workOrder && ($denied = $this->reportWindow->rejectDate($selectedDate))) {
             return $denied;
         }
 
@@ -149,13 +169,15 @@ class CheckPointController extends Controller
 
     public function store(StoreCheckPointRequest $request)
     {
-        if ($denied = $this->reportWindow->reject()) {
-            return $denied;
-        }
+        if (! $request->filled('work_order_id')) {
+            if ($denied = $this->reportWindow->reject()) {
+                return $denied;
+            }
 
-        $date = collect((array) $request->input('tanggal', []))->filter()->first();
-        if ($date && ($denied = $this->reportWindow->rejectDate($date))) {
-            return $denied;
+            $date = collect((array) $request->input('tanggal', []))->filter()->first();
+            if ($date && ($denied = $this->reportWindow->rejectDate($date))) {
+                return $denied;
+            }
         }
 
         if ($error = $this->syncService->imageLimitError($request) ?? $this->syncService->uploadSizeError($request)) {
@@ -170,6 +192,9 @@ class CheckPointController extends Controller
             toastSuccess('Data Berhasil Disimpan');
             return to_route('checkpoint-user.index');
         } catch (\Throwable $e) {
+            if ($request->filled('work_order_id') && ($e instanceof ValidationException || $e instanceof ModelNotFoundException)) {
+                throw $e;
+            }
             report($e);
             toastError('Data gagal disimpan');
             return redirect()->back();

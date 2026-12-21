@@ -1,119 +1,34 @@
 <x-admin-layout :fullWidth="true">
     @section('title', 'Rekap Lepas Training')
+    <div class="admin-recap">
+        @include('admin.rekap.header', ['totalId' => 'totalCount', 'totalLabel' => 'Total Lepas Training'])
 
-    <div class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
-        <div class="mb-6">
-            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div class="flex items-center gap-3">
-                    <a href="{{ route('admin.rekap.index') }}"
-                        class="inline-flex items-center gap-2 p-2 rounded-lg bg-blue-600/20 text-blue-700 hover:bg-blue-600 hover:text-white transition-colors">
-                        <i class="ri-arrow-left-line"></i>
-                    </a>
-                    <div>
-                        <h1 class="text-2xl sm:text-3xl font-bold text-gray-700">Data Lepas Training</h1>
-                        <p class="text-gray-500 font-semibold text-sm mt-1">{{ $client->name ?? 'Mitra' }}</p>
-                    </div>
-                </div>
-
-                <div class="flex flex-wrap gap-2">
-                    <button onclick="exportToExcel()"
-                        class="px-4 py-2.5 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-800 hover:text-white rounded-lg font-medium transition-colors inline-flex items-center gap-2">
-                        <i class="ri-file-excel-2-line"></i>
-                        <span>Excel</span>
-                    </button>
-                    <button onclick="exportToPDF()"
-                        class="px-4 py-2.5 bg-red-600/20 hover:bg-red-700 text-red-800 hover:text-white rounded-lg font-medium transition-colors inline-flex items-center gap-2">
-                        <i class="ri-file-pdf-2-line"></i>
-                        <span>PDF</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
-            <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs">
-                <div class="flex items-center gap-3">
-                    <div class="p-3 bg-blue-600/20 rounded-lg">
-                        <i class="ri-graduation-cap-line text-blue-700 text-xl"></i>
-                    </div>
-                    <div>
-                        <p class="text-gray-500 text-xs uppercase tracking-wide font-medium">Total Lepas Training</p>
-                        <p class="text-gray-700 text-2xl font-bold" id="totalCount">0</p>
-                    </div>
-                </div>
-            </div>
-            <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs">
-                <div class="flex items-center gap-3">
-                    <div class="p-3 bg-emerald-600/20 rounded-lg">
-                        <i class="ri-checkbox-circle-line text-emerald-700 text-xl"></i>
-                    </div>
-                    <div>
-                        <p class="text-gray-500 text-xs uppercase tracking-wide font-medium">Di Ajukan</p>
-                        <p class="text-gray-700 text-2xl font-bold" id="approvedCount">0</p>
-                    </div>
-                </div>
-            </div>
-            <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs">
-                <div class="flex items-center gap-3">
-                    <div class="p-3 bg-amber-600/20 rounded-lg">
-                        <i class="ri-time-line text-amber-700 text-xl"></i>
-                    </div>
-                    <div>
-                        <p class="text-gray-500 text-xs uppercase tracking-wide font-medium">Pending</p>
-                        <p class="text-gray-700 text-2xl font-bold" id="pendingCount">0</p>
-                    </div>
-                </div>
-            </div>
-            <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs">
-                <div class="flex items-center gap-3">
-                    <div class="p-3 bg-violet-600/20 rounded-lg">
-                        <i class="ri-calendar-line text-violet-700 text-xl"></i>
-                    </div>
-                    <div>
-                        <p class="text-gray-500 text-xs uppercase tracking-wide font-medium">Periode</p>
-                        <p class="text-gray-700 text-lg font-bold" id="periodDate">{{ now()->format('M Y') }}</p>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs mb-6">
-            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                <div>
-                    <label class="block text-sm font-medium text-gray-600 mb-1">Cari Karyawan</label>
-                    <input id="search" type="text" placeholder="Nama karyawan..."
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-700 placeholder-gray-400 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-600 mb-1">Filter Bulan</label>
-                    <input id="month" type="month" value="{{ now()->format('Y-m') }}"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-gray-600 mb-1">Status</label>
-                    <select id="statusFilter"
-                        class="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
-                        <option value="">Semua Status</option>
-                        <option value="di ajukan">Di Ajukan</option>
-                        <option value="pending">Pending</option>
-                    </select>
-                </div>
-                <div class="flex items-end">
-                    <button id="btnReset"
-                        class="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-gray-200 hover:bg-gray-300 px-3 py-2 text-gray-700 font-medium transition-colors">
-                        <i class="ri-refresh-line"></i>Reset
-                    </button>
-                </div>
-            </div>
-        </div>
+        <section class="recap-panel recap-fields" aria-label="Filter rekap">
+            <label>Cari Karyawan
+                <input id="search" type="text" placeholder="Nama karyawan..." class="m3-field">
+            </label>
+            <label>Bulan
+                <input id="month" type="month" value="{{ now()->format('Y-m') }}" class="m3-field">
+            </label>
+            <label>Status
+                <select id="statusFilter" class="m3-select">
+                    <option value="">Semua Status</option>
+                    <option value="di ajukan">Di Ajukan</option>
+                    <option value="pending">Pending</option>
+                </select>
+            </label>
+            <button id="btnReset" class="m3-btn m3-btn--tonal">
+                <span class="material-symbols-outlined" aria-hidden="true">refresh</span> Reset
+            </button>
+        </section>
 
         <div id="loading" class="bg-white rounded-lg p-8 text-center border border-gray-200 shadow-xs">
             <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-indigo-600 mx-auto mb-3"></div>
             <p class="text-gray-600">Memuat data...</p>
         </div>
 
-        <div id="tableWrap" class="hidden bg-white rounded-lg shadow-xs border border-gray-200 overflow-x-auto">
-            <table class="w-full">
+        <div id="tableWrap" class="recap-panel m3-scroll-x hidden">
+            <table class="m3-table w-full">
                 <thead class="bg-gray-50">
                     <tr>
                         <th class="px-4 py-3 text-left text-xs uppercase text-gray-500">No</th>
@@ -197,9 +112,6 @@
         <input type="hidden" name="_method" id="actionMethod" value="DELETE">
     </form>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
     <script>
         let rows = [];
         let filteredData = [];

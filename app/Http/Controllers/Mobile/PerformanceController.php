@@ -51,6 +51,7 @@ class PerformanceController extends Controller
                 $date = $day['date'];
                 $day['date'] = $date->toDateString();
                 $day['canCreate'] = ! $locked && $date->betweenIncluded($week, $today) && $date->lte($last);
+                $day['canCompleteOrder'] = $day['hasWorkOrder'] && ! $day['workOrderComplete'] && $date->lte($today);
                 return $day;
             });
         return response()->json(['days' => $days, 'month' => $start->format('Y-m'),
@@ -141,6 +142,7 @@ class PerformanceController extends Controller
             'options' => PekerjaanCp::where('user_id', $user->id)->orderBy('name')->get(['id', 'name']),
             'people' => (int) $user->devisi_id === 3 ? $this->participants($user)->orderBy('nama_lengkap')->get(['id','nama_lengkap']) : [],
             'orders' => $orders->map(fn($o) => ['id' => $o->id, 'description' => $o->deskripsi, 'complete' => $o->has_complete,
+                'can_complete' => $o->canComplete(),
                 'creator' => $o->creator_name, 'files' => $o->images->map(fn($i) => ['name' => basename($i->path), 'url' => asset('storage/'.$i->path)])]),
         ]);
     }
@@ -168,7 +170,7 @@ class PerformanceController extends Controller
         $data = $request->validate([
             'date' => 'required|date_format:Y-m-d', 'revision' => $id ? 'required|string' : 'nullable',
             'job_id' => ['nullable','integer',Rule::exists('pekerjaan_cps','id')->where('user_id',$user->id)],
-            'name' => 'required_without:job_id|nullable|string|max:2000', 'description' => 'nullable|string|max:10000',
+            'name' => ($id ? 'required_without:job_id' : 'required_without_all:job_id,order_id').'|nullable|string|max:2000', 'description' => 'nullable|string|max:10000',
             'latitude' => 'nullable|numeric|between:-90,90','longitude' => 'nullable|numeric|between:-180,180',
             'people' => 'nullable|array','people.*' => 'distinct|integer', 'order_id' => 'nullable|integer',
             'remove_images' => 'nullable|array','remove_images.*' => 'integer|distinct',
@@ -204,14 +206,21 @@ class PerformanceController extends Controller
                     $retired = $removed->pluck('path')->all();
                     $item->images()->whereIn('id',$removeIds)->delete();
                 } else {
-                    abort_if($this->window->blocks($user) || ! $this->window->acceptsDate($data['date']),403,'Tanggal di luar periode pelaporan.');
+                    $order = ! isset($data['order_id']) ? null : WorkOrder::where('user_id',$user->id)
+                        ->whereDate('tanggal',$data['date'])->lockForUpdate()->findOrFail($data['order_id']);
+                    abort_if($order?->has_complete,409,'Perintah kerja sudah diselesaikan.');
+                    $outsideWindow = $this->window->blocks($user) || ! $this->window->acceptsDate($data['date']);
+                    if ($outsideWindow) {
+                        abort_unless($order?->canComplete(),403,'Tanggal di luar periode pelaporan.');
+                        abort_if(! empty($data['people']) || isset($data['job_id']),422,'Hanya perintah kerja yang dapat diisi.');
+                    }
+                    if ($order && ($outsideWindow || empty($data['name']))) {
+                        $data['name'] = $order->deskripsi;
+                    }
                     $people = $data['people'] ?? [];
                     if ($people) {
                         abort_unless((int)$user->devisi_id===3 && $this->participants($user)->whereKey($people)->count()===count($people),422,'Peserta tidak tersedia.');
                     }
-                    $order = empty($data['order_id']) ? null : WorkOrder::where('user_id',$user->id)
-                        ->whereDate('tanggal',$data['date'])->lockForUpdate()->findOrFail($data['order_id']);
-                    abort_if($order?->has_complete,409,'Perintah kerja sudah diselesaikan.');
                     $batch = CheckPoint::create(['user_id'=>$user->id,'divisi_id'=>$user->devisi_id,
                         'type_check'=>'dikerjakan','work_order_id'=>$order?->id]);
                     if ($people) $batch->participants()->sync([...$people,$user->id]);

@@ -1,6 +1,11 @@
 <div class="job-row relative rounded-xl border border-slate-200 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,.04)] transition duration-300 ease-[cubic-bezier(.22,1,.36,1)] hover:border-sky-300 hover:shadow-[0_10px_24px_-16px_rgba(15,23,42,.2)]"
     style="animation: fadeSlide .28s cubic-bezier(.22,1,.36,1)">
     @php $maxPhotos = \App\Services\CheckPointSyncService::MAX_IMAGES_PER_ITEM; @endphp
+    @if ($orderOnly ?? false)
+        <h2 class="font-bold text-slate-800">Perintah kerja</h2>
+        <p class="mt-2 whitespace-pre-wrap break-words text-sm text-slate-700">{{ $workOrder->deskripsi }}</p>
+        <input type="hidden" class="job-select" value="manual">
+    @else
     <div class="mb-3 flex items-center justify-between">
         <h2 class="font-bold text-slate-800">Pekerjaan <span class="job-number">{{ ($index ?? 0) + 1 }}</span></h2>
         <button type="button" class="remove-job btn btn-xs btn-ghost text-error">
@@ -80,6 +85,7 @@
         placeholder="Ketik deskripsi pekerjaan..."
         rows="3"
     >{{ old('input_manual.' . ($index ?? 0), $workOrder?->deskripsi) }}</textarea>
+    @endif
     <input class="job-value" type="hidden" name="pekerjaan_id[]">
     <label class="label mt-4 py-0">
         <span class="label-text font-semibold">Foto pekerjaan</span>

@@ -1,6 +1,7 @@
 <x-app-layout>
         @php
             $selectedDate = $selectedDate ?? now()->format('Y-m-d');
+            $orderOnly = $orderOnly ?? false;
         @endphp
 
         <div class="mx-auto w-full max-w-4xl px-4 py-6 mt-10">
@@ -9,8 +10,8 @@
                     <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-5">
                         <div>
                             <p class="text-xs font-bold uppercase tracking-[.18em] text-sky-600">Check Point</p>
-                            <h1 class="mt-1 text-2xl font-bold text-slate-900">Tambah pekerjaan</h1>
-                            <p class="mt-1 text-sm text-slate-500">Semua pekerjaan berikut disimpan pada tanggal yang sama.</p>
+                            <h1 class="mt-1 text-2xl font-bold text-slate-900">{{ $orderOnly ? 'Selesaikan perintah kerja' : 'Tambah pekerjaan' }}</h1>
+                            <p class="mt-1 text-sm text-slate-500">{{ $orderOnly ? 'Bukti hanya untuk perintah ini dan disimpan pada tanggal perintah asli.' : 'Semua pekerjaan berikut disimpan pada tanggal yang sama.' }}</p>
                         </div>
                         <a href="{{ route('checkpoint-user.index') }}" class="btn btn-sm btn-ghost">
                             <i class="ri-arrow-left-s-line"></i>
@@ -27,7 +28,10 @@
                         <input type="hidden" name="work_order_id" value="{{ $workOrder->id }}">
                         @endif
 
-                        @if (Auth::user()->devisi_id == 3)
+                        @if ($workOrder && $errors->any())
+                            <p role="alert" class="mb-4 text-sm text-red-700">{{ $errors->first() }}</p>
+                        @endif
+                        @if (! $orderOnly && Auth::user()->devisi_id == 3)
                             <div class="mb-6 rounded-xl border border-sky-200 bg-sky-50 p-4">
                                 <label class="label py-0"><span class="label-text font-semibold">Jenis pekerjaan</span></label>
                                 <select name="work_mode" id="work-mode" class="select select-bordered mt-2 w-full bg-white">
@@ -133,19 +137,23 @@
                             @include('check.partials.job-row', ['index' => 0, 'job' => null, 'pcp' => $pcp, 'selectedDate' => $selectedDate, 'workOrder' => $workOrder])
                         </div>
 
-                        <button id="add-job" type="button" class="btn mt-4 w-full border-2 border-dashed border-sky-300 bg-sky-50 text-sky-700 transition duration-200 hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-100">+ Tambah pekerjaan</button>
+                        @unless ($orderOnly)
+                            <button id="add-job" type="button" class="btn mt-4 w-full border-2 border-dashed border-sky-300 bg-sky-50 text-sky-700 transition duration-200 hover:-translate-y-0.5 hover:border-sky-400 hover:bg-sky-100">+ Tambah pekerjaan</button>
+                        @endunless
                         <button id="submit-job" type="submit" class="btn mt-5 w-full border-0 bg-sky-500 font-bold text-white shadow-lg transition duration-200 hover:-translate-y-0.5 hover:shadow-lg">Simpan pekerjaan</button>
                     </form>
                 </div>
             </div>
         </div>
 
+        @unless ($orderOnly)
         <template id="job-template">
             @include('check.partials.job-row', ['index' => null, 'job' => null, 'pcp' => $pcp, 'selectedDate' => $selectedDate, 'workOrder' => $workOrder])
         </template>
+        @endunless
 
         @include('check.partials.job-script', ['isEdit' => false])
-        @if (Auth::user()->devisi_id == 3)
+        @if (! $orderOnly && Auth::user()->devisi_id == 3)
             <script>
                 const mode = document.getElementById('work-mode');
                 const panel = document.getElementById('shared-users');

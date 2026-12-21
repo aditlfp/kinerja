@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\CheckPointReportSetting;
 use App\Models\User;
+use App\Models\WorkOrder;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -58,6 +59,11 @@ class CheckPointReportWindow
 
         return $date->betweenIncluded($this->weekStart($at), $at->copy()->startOfDay())
             && $date->lte($this->deadlineForWeek($at));
+    }
+
+    public function requiresOrderOnly(WorkOrder $order): bool
+    {
+        return $this->blocks() || ! $this->acceptsDate($order->tanggal);
     }
 
     public function lockMessage(?Carbon $at = null): string

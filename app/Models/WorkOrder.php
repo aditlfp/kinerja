@@ -26,6 +26,11 @@ class WorkOrder extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function canComplete(): bool
+    {
+        return ! $this->has_complete && $this->tanggal && $this->tanggal->lte(today());
+    }
+
     /**
      * Who issued this order. Null for legacy rows, which are attributed to
      * Direksi.
