@@ -1,137 +1,29 @@
 <x-admin-layout :fullWidth="true">
     @section('title', 'Rekap Personil Keluar')
-        <div class="max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
+    <div class="admin-recap">
+        @include('admin.rekap.header', ['totalId' => 'totalPersonOut', 'totalLabel' => 'Total Personil Keluar'])
 
-            <!-- Header Section with Back Button -->
-            <div class="mb-6">
-                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                    <div>
-                        <div class="flex items-center gap-3 mb-2">
-                            <a href="{{ route('admin.rekap.index') }}"
-                                class="inline-flex items-center gap-2 p-2 bg-blue-600/20 text-blue-700 hover:bg-blue-600 hover:text-white rounded-lg transition-colors">
-                                <i class="ri-arrow-left-line"></i>
-                            </a>
-                            <div>
-                                <h1 class="text-2xl sm:text-3xl font-bold text-gray-700">Data Personil Keluar</h1>
-                                <p class="text-gray-500 font-semibold text-sm mt-1" id="clientName">Loading...</p>
-                            </div>
-                        </div>
-                    </div>
+        <section class="recap-panel recap-fields" aria-label="Filter rekap">
+            <label>Cari Karyawan
+                <input type="text" id="searchEmployee" placeholder="Nama karyawan..." class="m3-field">
+            </label>
+            <label>Bulan
+                <input type="month" id="filterMonth" value="{{ now()->format('Y-m') }}" class="m3-field">
+            </label>
+            <button onclick="resetFilters()" class="m3-btn m3-btn--tonal">
+                <span class="material-symbols-outlined" aria-hidden="true">refresh</span> Reset
+            </button>
+        </section>
 
-                    <!-- Export Buttons -->
-                    <div class="flex flex-wrap gap-2">
-                        <button onclick="exportToExcel()"
-                            class="px-4 py-2.5 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-800 hover:text-white rounded-lg font-medium transition-colors flex items-center gap-2">
-                            <i class="ri-file-excel-2-line"></i>
-                            <span>Excel</span>
-                        </button>
-                        <button onclick="exportToPDF()"
-                            class="px-4 py-2.5 bg-red-600/20 hover:bg-red-700 text-red-800 hover:text-white rounded-lg font-medium transition-colors flex items-center gap-2">
-                            <i class="ri-file-pdf-2-line"></i>
-                            <span>PDF</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Stats Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 mb-6">
-                <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs">
-                    <div class="flex items-center gap-3">
-                        <div class="p-3 bg-red-600/20 rounded-lg">
-                            <svg class="w-6 h-6 text-red-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1">
-                                </path>
-                            </svg>
-                        </div>
-                        <div>
-                            <p class="text-gray-500 text-xs uppercase tracking-wide font-medium">Total Keluar</p>
-                            <p class="text-gray-700 text-2xl font-bold" id="totalPersonOut">0</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs">
-                    <div class="flex items-center gap-3">
-                        <div class="p-3 bg-emerald-600/20 rounded-lg">
-                            <svg class="w-6 h-6 text-emerald-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                            </svg>
-                        </div>
-                        <div>
-                            <p class="text-gray-500 text-xs uppercase tracking-wide font-medium">Di Ajukan</p>
-                            <p class="text-gray-700 text-2xl font-bold" id="approvedCount">0</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs">
-                    <div class="flex items-center gap-3">
-                        <div class="p-3 bg-amber-600/20 rounded-lg">
-                            <svg class="w-6 h-6 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-                            </svg>
-                        </div>
-                        <div>
-                            <p class="text-gray-500 text-xs uppercase tracking-wide font-medium">Pending</p>
-                            <p class="text-gray-700 text-2xl font-bold" id="pendingCount">0</p>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs">
-                    <div class="flex items-center gap-3">
-                        <div class="p-3 bg-violet-600/20 rounded-lg">
-                            <svg class="w-6 h-6 text-violet-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z">
-                                </path>
-                            </svg>
-                        </div>
-                        <div>
-                            <p class="text-gray-500 text-xs uppercase tracking-wide font-medium">Periode</p>
-                            <p class="text-gray-700 text-lg font-bold" id="periodDate">{{ now()->format('M Y') }}</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Filter Section -->
-            <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-xs mb-6">
-                <div class="flex flex-col sm:flex-row gap-3">
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Cari Karyawan</label>
-                        <input type="text" id="searchEmployee" placeholder="Nama karyawan..."
-                            class="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg text-gray-700 placeholder-gray-400 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500">
-                    </div>
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-gray-700 mb-1">Filter Bulan</label>
-                        <input type="month" id="filterMonth" value="{{ now()->format('Y-m') }}"
-                            class="w-full px-4 py-2 bg-white border border-gray-300 rounded-lg text-gray-700 focus:outline-hidden focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500">
-                    </div>
-                    <div class="flex items-end">
-                        <button onclick="resetFilters()"
-                            class="w-full sm:w-auto px-4 py-2 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg font-medium transition-colors inline-flex items-center justify-center gap-2">
-                            <i class="ri-refresh-line"></i>Reset
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Loading State -->
-            <div id="loadingState" class="bg-white border border-gray-200 rounded-lg p-8 text-center shadow-xs">
+        <div id="loadingState" class="bg-white border border-gray-200 rounded-lg p-8 text-center shadow-xs">
                 <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-600 mx-auto mb-4"></div>
                 <p class="text-gray-600">Memuat data...</p>
             </div>
 
             <!-- Table Section -->
-            <div id="tableContainer"
-                class="hidden bg-white border border-gray-200 rounded-lg shadow-xs overflow-hidden">
+            <div id="tableContainer" class="recap-panel m3-scroll-x hidden">
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-gray-200" id="personOutTable">
+                    <table class="m3-table min-w-full divide-y divide-gray-200" id="personOutTable">
                         <thead class="bg-gray-50">
                             <tr>
                                 <th
@@ -267,10 +159,7 @@
     </form>
 
     <!-- Include SheetJS for Excel export -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <!-- Include jsPDF for PDF export -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
 
     <script>
         let personOutData = [];

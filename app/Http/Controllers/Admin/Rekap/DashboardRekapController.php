@@ -36,7 +36,7 @@ class DashboardRekapController extends Controller
 
         $client = $query->paginate(15);
 
-        return view('management.rekap.index', [
+        return view('admin.rekap.index', [
             'client' => $client,
             'notifications' => $notifications,
         ]);
