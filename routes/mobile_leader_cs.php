@@ -33,5 +33,6 @@ Route::prefix('leader-cs/recap')->controller(LeaderCsRekapController::class)->gr
     Route::post('{type}', 'save')->middleware('throttle:20,1');
     Route::post('{type}/{id}', 'save')->whereNumber('id')->middleware('throttle:20,1');
     Route::delete('{type}/{id}', 'delete')->whereNumber('id');
+    Route::post('{type}/submit-all', 'submitAll')->middleware('throttle:20,1');
     Route::post('{type}/{id}/submit', 'submit')->whereNumber('id')->middleware('throttle:20,1');
 });

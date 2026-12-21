@@ -9,6 +9,7 @@ use App\Models\Laporan;
 use App\Models\Rating;
 use App\Models\SlipGaji;
 use App\Models\User;
+use Carbon\Carbon;
 use Dompdf\Dompdf;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\Request;
@@ -29,19 +30,23 @@ class PersonalController extends Controller
     public function history(Request $request)
     {
         $user = $request->user();
-        $period = [now()->startOfMonth(), now()->endOfMonth()];
+        $input = $request->validate(['month' => 'sometimes|date_format:Y-m']);
+        $month = $input['month'] ?? now()->format('Y-m');
+        $start = Carbon::createFromFormat('!Y-m', $month);
+        $from = $start->toDateString();
+        $until = $start->copy()->addMonth()->toDateString();
         $attendance = Absensi::with('shift')->where('user_id', $user->id)
-            ->whereBetween('tanggal_absen', $period)->orderByDesc('tanggal_absen')->orderByDesc('id')
+            ->where('tanggal_absen', '>=', $from)->where('tanggal_absen', '<', $until)->orderByDesc('tanggal_absen')->orderByDesc('id')
             ->paginate(100, ['*'], 'attendance_page')
             ->through(fn ($a) => ['date' => substr((string) $a->getRawOriginal('tanggal_absen'), 0, 10), 'shift' => $a->shift?->shift_name,
                 'in' => $a->absensi_type_masuk, 'out' => $a->absensi_type_pulang, 'status' => $a->keterangan]);
-        $reports = Laporan::with('ruangan')->where('user_id', $user->id)->whereBetween('created_at', $period)
+        $reports = Laporan::with('ruangan')->where('user_id', $user->id)->where('created_at', '>=', $from)->where('created_at', '<', $until)
             ->latest('id')->paginate(200, ['*'], 'reports_page')->through(fn ($r) => [
                 'room' => $r->ruangan?->nama_ruangan, 'date' => $r->created_at?->format('Y-m-d'), 'note' => $r->keterangan,
                 'photos' => collect([$r->image1, $r->image2, $r->image3])->map(fn ($file) =>
                     $file && $file !== 'no-image.jpg' ? asset('storage/images/'.rawurlencode(basename($file))) : null),
             ]);
-        return response()->json(compact('attendance', 'reports'));
+        return response()->json(compact('month', 'attendance', 'reports'));
     }
 
     private function ownedContracts(User $user)

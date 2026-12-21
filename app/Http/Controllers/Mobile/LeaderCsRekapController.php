@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Mobile;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Concerns\LocksRekapByDueDate;
 use App\Http\Middleware\EmployeeMenu;
 use App\Models\FinishedTraining;
 use App\Models\Jabatan;
@@ -22,12 +23,16 @@ use App\Services\ApprovalNotificationService;
 use Illuminate\Support\Facades\Notification;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class LeaderCsRekapController extends Controller
 {
+    use LocksRekapByDueDate;
+
     private const TYPES = ['lembur', 'personil-keluar', 'personil-masuk', 'potongan', 'lepas-training', 'keterangan-lanjutan'];
 
     private function leader(Request $request): User
@@ -43,14 +48,24 @@ class LeaderCsRekapController extends Controller
         return $type;
     }
 
-    private function locked(): bool
+    private function submissionWindow(): array
     {
-        return RekapDueDateSetting::latest()->first()?->isLockedAt() ?? false;
+        $due = RekapDueDateSetting::latest()->first();
+        $now = now();
+        $locked = $due?->isLockedAt($now) ?? false;
+        $next = $due && !$locked ? $due->deadlineFor($now) : $now->copy()->startOfMonth()->addMonth();
+
+        return [
+            'locked' => $locked,
+            'deadline' => $due?->label(),
+            'current_month' => $now->format('Y-m'),
+            'refresh_after_seconds' => max(1, $next->timestamp - $now->timestamp),
+        ];
     }
 
     private function writable(): void
     {
-        abort_if($this->locked(), 403, 'Masa pengajuan rekap bulan ini sudah ditutup.');
+        abort_if($this->isSubmissionLockedByDueDate(), 403, $this->rekapLockedMessage());
     }
 
     private function staff(User $leader): Builder
@@ -87,9 +102,8 @@ class LeaderCsRekapController extends Controller
     public function overview(Request $request)
     {
         $leader = $this->leader($request);
-        $due = RekapDueDateSetting::latest()->first();
         return response()->json([
-            'locked' => $this->locked(), 'deadline' => $due?->label(),
+            ...$this->submissionWindow(),
             'employees' => $this->staff($leader)->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
             'positions' => Jabatan::where('type_jabatan', $leader->jabatan->type_jabatan)
                 ->orderBy('name_jabatan')->get(['id', 'name_jabatan']),
@@ -102,20 +116,53 @@ class LeaderCsRekapController extends Controller
         $this->type($type);
         $input = $request->validate(['month' => 'nullable|date_format:Y-m', 'status' => 'nullable|string|max:30',
             'page' => 'nullable|integer|min:1']);
-        $query = $this->scoped($leader, $type)->latest('id');
+        $month = $input['month'] ?? null;
+        $query = $this->history($leader, $type, $month);
         if (!empty($input['status'])) $query->where('status', $input['status']);
-        if (!empty($input['month'])) {
-            $month = Carbon::createFromFormat('!Y-m', $input['month']);
+        $page = $query->latest('id')->paginate(20);
+        $window = $this->submissionWindow();
+        $bulk = null;
+        $currentMonth = $window['current_month'];
+        if (!$window['locked'] && $type !== 'keterangan-lanjutan' && empty($input['status'])
+            && ($month === null || $month === $currentMonth)) {
+            $drafts = $this->drafts($leader, $type, $currentMonth)->withoutEagerLoads()->get(['id', 'updated_at']);
+            $bulk = [
+                'count' => $drafts->count(),
+                'month' => $currentMonth,
+                'snapshot' => $this->snapshot($drafts),
+            ];
+        }
+        return response()->json(['items' => $page->items(), 'last_page' => $page->lastPage(),
+            ...$window, 'bulk' => $bulk]);
+    }
+
+    private function history(User $leader, string $type, ?string $month): Builder
+    {
+        $query = $this->scoped($leader, $type);
+        if ($month) {
+            $date = Carbon::createFromFormat('!Y-m', $month);
             $column = match ($type) {
                 'lembur' => 'date_overtime', 'personil-keluar' => 'out_date',
-                'personil-masuk', 'lepas-training' => 'date_in',
+                'personil-masuk' => 'date_in', 'lepas-training' => 'date_finish_train',
                 'potongan' => 'date_cut', default => 'created_at',
             };
-            $query->whereBetween($column, [$month->copy()->startOfMonth(), $month->copy()->endOfMonth()]);
+            $query->where($column, '>=', $date->toDateString())
+                ->where($column, '<', $date->copy()->addMonth()->toDateString());
         }
-        $page = $query->paginate(20);
-        return response()->json(['items' => $page->items(), 'last_page' => $page->lastPage(),
-            'locked' => $this->locked()]);
+        return $query;
+    }
+
+    private function drafts(User $leader, string $type, string $month): Builder
+    {
+        abort_if($month !== now()->format('Y-m'), 409, 'Pengajuan massal hanya untuk bulan berjalan.');
+        $query = $this->history($leader, $type, $month);
+        return $query->where(fn ($q) => $q->whereNull('status')->orWhereRaw("LOWER(status) IN ('pending', '')"))
+            ->orderBy('id');
+    }
+
+    private function snapshot(Collection $rows): string
+    {
+        return hash('sha256', json_encode($rows->pluck('updated_at', 'id'), JSON_THROW_ON_ERROR));
     }
 
     public function save(Request $request, string $type, ?int $id = null)
@@ -206,17 +253,52 @@ class LeaderCsRekapController extends Controller
         $this->type($type);
         $this->writable();
         abort_if($type === 'keterangan-lanjutan', 405);
-        $row = $this->scoped($leader, $type)->findOrFail($id);
-        abort_if(!in_array(strtolower((string) $row->status), ['', 'pending'], true), 409,
-            'Rekap ini sudah diajukan.');
-        $row->update(['status' => 'Di Ajukan']);
+        DB::transaction(function () use ($leader, $type, $id) {
+            $row = $this->scoped($leader, $type)->lockForUpdate()->findOrFail($id);
+            abort_if(!in_array(strtolower((string) $row->status), ['', 'pending'], true), 409,
+                'Rekap ini sudah diajukan.');
+            $row->update(['status' => 'Di Ajukan']);
+            $this->notifySubmission($leader, $type, $row->newCollection([$row]));
+        });
+        return response()->json(['message' => 'Rekap berhasil diajukan.']);
+    }
+
+    public function submitAll(Request $request, string $type)
+    {
+        $leader = $this->leader($request);
+        $this->type($type);
+        abort_if($type === 'keterangan-lanjutan', 405);
+        $this->writable();
+        $input = $request->validate([
+            'month' => 'required|date_format:Y-m',
+            'snapshot' => 'required|string|size:64',
+        ]);
+        $count = DB::transaction(function () use ($leader, $type, $input) {
+            $rows = $this->drafts($leader, $type, $input['month'])->lockForUpdate()->get();
+            $this->writable();
+            abort_if($input['month'] !== now()->format('Y-m') || $rows->isEmpty() || $this->snapshot($rows) !== $input['snapshot'], 409,
+                'Daftar draf berubah. Periksa kembali sebelum mengajukan.');
+            // Match the web bulk operation, including PersonOut's status-only update.
+            $rows->first()->newQuery()->whereIn('id', $rows->modelKeys())->update(['status' => 'Di Ajukan']);
+            foreach ($rows as $row) {
+                $row->status = 'Di Ajukan';
+            }
+            $this->notifySubmission($leader, $type, $rows);
+            return $rows->count();
+        });
+        return response()->json(['submitted' => $count, 'message' => 'Rekap berhasil diajukan.']);
+    }
+
+    private function notifySubmission(User $leader, string $type, Collection $rows): void
+    {
         if (in_array($type, ['lembur', 'personil-keluar'], true)) {
-            $notification = $type === 'lembur'
-                ? new OvertimeSubmitted($row)
-                : new PersonOutSubmitted($row);
             $approvers = User::whereHas('jabatan', fn (Builder $q) => $q->where('code_jabatan', 'SPV'))->get();
-            Notification::send($approvers, $notification);
+            foreach ($rows as $row) {
+                Notification::send($approvers, $type === 'lembur'
+                    ? new OvertimeSubmitted($row) : new PersonOutSubmitted($row));
+            }
         } else {
+            $row = $rows->first();
             $notification = match ($type) {
                 'personil-masuk' => new PersonInSubmitted($row, (int) $leader->kerjasama_id),
                 'potongan' => new CuttingSubmitted($row->fresh('user')),
@@ -231,6 +313,5 @@ class LeaderCsRekapController extends Controller
                 $notification,
             );
         }
-        return response()->json(['message' => 'Rekap berhasil diajukan.']);
     }
 }
