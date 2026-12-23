@@ -46,6 +46,23 @@ class MobileAttendanceTest extends TestCase
         return $request;
     }
 
+    public function test_mobile_supervisor_schedule_returns_shift_models_instead_of_a_clock_string(): void
+    {
+        Schema::create((new Shift)->getTable(), function (Blueprint $t) {
+            $t->id();
+            $t->boolean('is_active');
+        });
+        DB::table((new Shift)->getTable())->insert(['id' => 195, 'is_active' => true]);
+        $user = $this->employeeRequest()->user();
+        $user->kerjasama_id = 3;
+        $position = (object) ['code_jabatan' => 'SPV-W', 'name_jabatan' => 'Supervisor'];
+        $user->setRelation('jabatan', $position);
+        $user->setRelation('divisi', (object) ['jabatan' => $position]);
+        $schedule = app(AbsensiController::class)->schedule($user, now(), true);
+        $this->assertInstanceOf(Shift::class, $schedule['shift']->sole());
+        $this->assertSame(195, $schedule['shift']->sole()->id);
+    }
+
     public function test_izin_history_ignores_caller_supplied_user_id(): void
     {
         foreach ([101 => 'Cuti pribadi', 102 => 'Pengajuan pegawai lain'] as $id => $reason) {

@@ -38,13 +38,10 @@ class AttendanceController extends Controller
     {
         $user = $request->user();
         abort_unless($user->kerjasama?->client && $user->divisi?->jabatan, 422, 'Data penempatan atau jabatan belum lengkap.');
-        // The web form resolves holiday exceptions, current-day shifts and equipment.
-        $data = $this->web->index($request)->getData();
-        $shifts = (int) $user->devisi_id === 12
-            ? Shift::whereKey(200)->where('client_id', $user->kerjasama->client_id)->where('is_active', true)->get()
-            : collect($data['shift'])->values();
+        $data = $this->web->schedule($user, Carbon::now(), true);
+        $shifts = $data['shift'];
         $active = $this->active($user)->first();
-        $today = $user->absensi()->whereDate('tanggal_absen', today())->latest('id')->get();
+        $today = $user->absensi()->whereDate('tanggal_absen', today())->latest('id')->limit(2)->get(['masuk', 'terus']);
         $blocked = null;
         if ($active) {
             $blocked = 'Sudah absen masuk.';

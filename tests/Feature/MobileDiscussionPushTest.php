@@ -91,9 +91,25 @@ class MobileDiscussionPushTest extends TestCase
 
         Http::assertSent(fn ($request) => $request->url() === 'https://fcm.googleapis.com/v1/projects/test-project/messages:send'
             && $request['message']['fid'] === 'installation-for-test'
+            && $request['message']['android']['notification']['channel_id'] === 'kinerja_discussion_v1'
+            && $request['message']['android']['notification']['sound'] === 'custom_sound_diskusi'
+            && $request['message']['android']['notification']['tag'] === 'discussion_34_12'
             && $request['message']['data']['item_id'] === '12'
             && $request['message']['data']['checkpoint_id'] === '34'
             && $request->hasHeader('Authorization', 'Bearer test-access-token'));
+
+        app(DiscussionPushService::class)->sendMessage([$user], 'Perintah kerja', 'Tugas baru', [
+            'type' => 'work_order', 'work_order_id' => '56',
+        ]);
+        Http::assertSent(fn ($request) => $request['message']['data']['type'] === 'work_order'
+            && $request['message']['android']['notification']['channel_id'] === 'kinerja_order_v1'
+            && $request['message']['android']['notification']['sound'] === 'custom_sound_perintah_kerja'
+            && $request['message']['android']['notification']['tag'] === 'order_56');
+
+        app(DiscussionPushService::class)->sendToAllDevices('Versi baru', 'Perbarui aplikasi', ['type' => 'app_update']);
+        Http::assertSent(fn ($request) => $request['message']['data']['type'] === 'app_update'
+            && $request['message']['android']['notification']['channel_id'] === 'kinerja_update_v1'
+            && $request['message']['android']['notification']['sound'] === 'custom_sound_update');
     }
 
     public function test_work_order_sends_push_after_response(): void
