@@ -26,15 +26,22 @@
             <div class="grid gap-3 lg:grid-cols-2 lg:items-end">
                 <form id="filterForm" action="{{ route('admin.user.index') }}" method="GET"
                     class="flex flex-wrap items-center min-w-0 gap-2">
-                    <select name="filterKerjasama" id="filterKerjasama"
-                        class="w-full max-w-xs text-xs bg-white border-gray-200 select select-bordered h-9 focus:outline-hidden">
-                        <option selected disabled>~ Kerja Sama ~</option>
-                        @foreach ($kerjasama as $i)
-                            <option value="{{ $i->id }}" {{ $filterKerjasama == $i->id ? 'selected' : '' }}>
-                                {{ $i?->client?->panggilan ?? $i?->client?->name }}
-                            </option>
-                        @endforeach
-                    </select>
+                    <div class="relative w-full max-w-xs">
+                        <input id="filterKerjasamaSearch" type="search" autocomplete="off"
+                            class="w-full text-xs bg-white border-gray-200 input input-bordered h-9 focus:outline-hidden"
+                            placeholder="~ Cari Kerja Sama ~" />
+                        <div id="kerjasamaAutocomplete"
+                            class="absolute z-20 hidden w-full mt-1 overflow-y-auto bg-white border border-gray-200 rounded-lg shadow-lg max-h-48">
+                        </div>
+                        <select name="filterKerjasama" id="filterKerjasama" class="hidden">
+                            <option value="">~ Kerja Sama ~</option>
+                            @foreach ($kerjasama as $i)
+                                <option value="{{ $i->id }}" {{ $filterKerjasama == $i->id ? 'selected' : '' }} class="font-semibold">
+                                    {{ $i?->client?->panggilan ?? $i?->client?->name }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
                     <label
                         class="flex items-center w-full max-w-full gap-2 bg-white border-gray-200 rounded-lg input input-bordered h-9 lg:w-72">
                         <i class="text-gray-500 ri-search-2-line"></i>
@@ -174,6 +181,8 @@
         const filterForm = $('#filterForm');
         const searchInput = $('#searchInput');
         const filterKerjasama = $('#filterKerjasama');
+        const filterKerjasamaSearch = $('#filterKerjasamaSearch');
+        const kerjasamaAutocomplete = $('#kerjasamaAutocomplete');
         const pageInput = $('#pageInput');
         const filterLoading = $('#filterLoading');
         const resetFilterBtn = $('#resetFilterBtn');
@@ -188,6 +197,39 @@
         let lastPage = 1;
         let lastSubmittedSearch = (searchInput.val() || '').trim();
         let activeFetchRequest = null;
+        const kerjasamaOptions = filterKerjasama.find('option[value]').map(function() {
+            return { id: this.value, name: $(this).text().trim() };
+        }).get().filter(function(option) {
+            return option.id;
+        });
+
+        function highlightKerjasama(name, query) {
+            const letters = query.trim().toLowerCase();
+            return [...name].map(function(letter) {
+                const highlighted = letters.includes(letter.toLowerCase());
+                return highlighted ? `<mark class="font-semibold text-blue-700 bg-blue-100 rounded-sm">${escapeHtml(letter)}</mark>` : escapeHtml(letter);
+            }).join('');
+        }
+
+        function renderKerjasamaAutocomplete(query = '') {
+            const normalizedQuery = query.trim().toLowerCase();
+            const matches = kerjasamaOptions.filter(function(option) {
+                return option.name.toLowerCase().includes(normalizedQuery);
+            }).slice(0, 20);
+
+            kerjasamaAutocomplete.html(matches.length ? matches.map(function(option) {
+                return `<button type="button" data-id="${escapeHtml(option.id)}"
+                    class="block w-full px-3 py-2 text-xs text-left text-gray-700 hover:bg-blue-50">${highlightKerjasama(option.name, query)}</button>`;
+            }).join('') : '<p class="px-3 py-2 text-xs text-gray-500">Kerja sama tidak ditemukan.</p>');
+            kerjasamaAutocomplete.removeClass('hidden');
+        }
+
+        function setKerjasama(id, name) {
+            filterKerjasama.val(id || '');
+            filterKerjasamaSearch.val(name || '');
+            kerjasamaAutocomplete.addClass('hidden');
+            fetchUsers(1);
+        }
 
         function escapeHtml(text) {
             return String(text || '')
@@ -336,13 +378,26 @@
             }
         });
 
-        filterKerjasama.on('change', function() {
-            fetchUsers(1);
+        filterKerjasamaSearch.on('focus input', function() {
+            renderKerjasamaAutocomplete($(this).val());
+        });
+
+        kerjasamaAutocomplete.on('click', 'button[data-id]', function() {
+            const option = kerjasamaOptions.find(option => option.id === $(this).data('id').toString());
+            setKerjasama(option.id, option.name);
+        });
+
+        $(document).on('click', function(e) {
+            if (!$(e.target).closest('#filterKerjasamaSearch, #kerjasamaAutocomplete').length) {
+                kerjasamaAutocomplete.addClass('hidden');
+            }
         });
 
         resetFilterBtn.on('click', function() {
             searchInput.val('');
-            filterKerjasama.prop('selectedIndex', 0).val('');
+            filterKerjasama.val('');
+            filterKerjasamaSearch.val('');
+            kerjasamaAutocomplete.addClass('hidden');
             fetchUsers(1);
         });
 
@@ -403,6 +458,8 @@
             $('#exportUserForm').submit();
         });
 
+        const selectedKerjasama = filterKerjasama.find('option:selected');
+        if (selectedKerjasama.val()) filterKerjasamaSearch.val(selectedKerjasama.text().trim());
         refreshSelectionState();
         fetchUsers(currentPage);
     </script>
