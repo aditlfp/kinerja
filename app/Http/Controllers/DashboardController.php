@@ -23,6 +23,7 @@ class DashboardController extends Controller
     public function index(Request $request, PerformanceRecapService $recapService)
     {
         // Simpan waktu sekarang dan user dalam variabel
+        $mobile = $request->routeIs('mobile.employee.dashboard');
         $now = Carbon::now();
         $today = $now->toDateString();
         $dayStart = $now->copy()->startOfDay();
@@ -70,7 +71,7 @@ class DashboardController extends Controller
         $clientIdPulang = $absenP?->kerjasama?->client_id;
 
         $lokasiMitra =
-            $shouldTrackPulang && $clientIdPulang
+            !$mobile && $shouldTrackPulang && $clientIdPulang
             ? Lokasi::query()
             ->where('client_id', $clientIdPulang)
             ->get(['id', 'client_id', 'latitude', 'longtitude', 'radius'])
@@ -78,7 +79,7 @@ class DashboardController extends Controller
 
         // Filter absensi untuk mengambil yang memiliki tipe "Tidak Absen Pulang"
         // dan terjadi di bulan berjalan.
-        $warn = (clone $absenQueryBase)
+        $warn = $mobile ? null : (clone $absenQueryBase)
             ->whereNull('absensi_type_pulang')
             ->whereBetween('tanggal_absen', [$monthStart->toDateString(), $monthEnd->toDateString()])
             ->get(['id', 'absensi_type_pulang', 'tanggal_absen'])
@@ -86,7 +87,7 @@ class DashboardController extends Controller
                 return $item->absensi_type_pulang === '' && $item->tanggal_absen->month === $now->month;
             });
 
-        $cekAbsen = (clone $absenQueryBase)
+        $cekAbsen = $mobile ? null : (clone $absenQueryBase)
             ->whereNull('absensi_type_pulang')
             ->where('tanggal_absen', $today)
             ->get(['id', 'tanggal_absen']);
@@ -112,10 +113,10 @@ class DashboardController extends Controller
         // Ambil CheckPoint dengan tipe 'rencana'
         $cpQuery = CheckPoint::whereBetween('created_at', [$awalMinggu, $akhirMinggu])->where('user_id', $user->id);
 
-        $cex = (clone $cpQuery)->where('type_check', 'rencana')->latest('id')->first();
+        $cex = $mobile ? null : (clone $cpQuery)->where('type_check', 'rencana')->latest('id')->first();
 
         // Ambil CheckPoint dengan tipe 'dikerjakan'
-        $cex2 = (clone $cpQuery)->where('type_check', 'dikerjakan')->latest('id')->first();
+        $cex2 = $mobile ? null : (clone $cpQuery)->where('type_check', 'dikerjakan')->latest('id')->first();
 
         // Ambil CheckPoint tipe 'dikerjakan' untuk bulan berjalan
         $startOfMonth = $now->copy()->subMonth()->startOfMonth();
@@ -147,15 +148,17 @@ class DashboardController extends Controller
             $missingCheckpointDates = $dates->reject(fn($date) => $filledDates->contains($date->toDateString()));
         }
 
-        $isDireksi = $user->jabatan_id === 24;
+        $isDireksi = !$mobile && $user->jabatan_id === 24;
         $direksiRecapAvailable = $isDireksi && $recapService->isVisible($now);
-        $hasUnreadInformation = $user->unreadNotifications()->exists();
+        $hasUnreadInformation = !$mobile && $user->unreadNotifications()->exists();
         $showSlipNotification = $now->isLastOfMonth() || $now->day === 1;
         $slipNotificationPeriod = $now->day === 1 ? $now->copy()->subMonth()->format('Y-m') : $now->format('Y-m');
 
         $pendingDireksiCheckpoints = $isDireksi ? $this->pendingDireksiCheckpoints($now->copy()->startOfYear(), $now->copy()->endOfYear()) : collect();
 
-        $rejectedCheckpoints = CheckPoint::with('items:id,check_point_id,tanggal,approve_status,note,pekerjaan_cp_id,input_manual,updated_at')
+        $rejectedCheckpoints = CheckPoint::whereHas('items', fn ($q) => $q->where('approve_status', 'denied'))
+            ->with(['items' => fn ($q) => $q->where('approve_status', 'denied')
+                ->select(['id','check_point_id','tanggal','approve_status','note','pekerjaan_cp_id','input_manual','updated_at'])])
             ->where('user_id', $user->id)
             ->latest('id')
             ->get(['id', 'created_at'])
@@ -171,6 +174,14 @@ class DashboardController extends Controller
                     ];
                 });
             });
+
+        if ($mobile) {
+            $data = compact('absenP', 'hasRecentAbsensi', 'user', 'izin', 'hitungNews', 'statusMessage',
+                'kontrak', 'missingCheckpointDates', 'rejectedCheckpoints', 'showSlipNotification', 'slipNotificationPeriod');
+            return \App\Http\Controllers\Mobile\EmployeeDashboard::response(
+                $data + app(\App\Services\DashboardMenus::class)->forUser($user, $kontrak)
+            );
+        }
 
         $totcex = CheckPoint::whereBetween('created_at', [$startOfMonth, $endOfMonth])
             ->where('type_check', 'dikerjakan')
@@ -194,9 +205,6 @@ class DashboardController extends Controller
             return view('mitra_view.index', ['mitra' => $this->mitraDashboardData($user)]);
         } else {
             $data = compact('absenP', 'hasRecentAbsensi', 'user', 'izin', 'hitungNews', 'cekAbsen', 'cex', 'cex2', 'totcex', 'lokasiMitra', 'warn', 'luweh1Dino', 'shouldTrackPulang', 'statusClass', 'statusMessage', 'kontrak', 'missingCheckpointDates', 'rejectedCheckpoints', 'pendingDireksiCheckpoints', 'direksiRecapAvailable', 'hasUnreadInformation', 'showSlipNotification', 'slipNotificationPeriod' ) + app(\App\Services\DashboardMenus::class)->forUser($user, $kontrak);
-            if ($request->routeIs('mobile.employee.dashboard')) {
-                return \App\Http\Controllers\Mobile\EmployeeDashboard::response($data);
-            }
             $data['missingCheckpointEmployees'] = app(CheckPointCalendarService::class)->missingWeeklyEmployees($user, $now);
 
             return view('dashboard', $data);

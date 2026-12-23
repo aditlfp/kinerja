@@ -45,6 +45,7 @@ class LeaderCsApiTest extends TestCase
             $table->id(); $table->integer('client_id');
         });
         Schema::create('clients', function (Blueprint $table) {
+            $table->string('kabupaten')->nullable();
             $table->id(); $table->string('name');
         });
         Schema::create('izins', function (Blueprint $table) {
@@ -73,7 +74,7 @@ class LeaderCsApiTest extends TestCase
             $table->timestamp('recorded_at');
         });
         Schema::create('areas', function (Blueprint $table) {
-            $table->id(); $table->string('nama_area');
+            $table->id(); $table->string('nama_area'); $table->integer('kerjasama_id');
         });
         Schema::create('subareas', function (Blueprint $table) {
             $table->id(); $table->string('name');
@@ -85,6 +86,7 @@ class LeaderCsApiTest extends TestCase
             $table->id(); $table->string('area'); $table->string('sub_area');
             $table->string('tingkat_bersih'); $table->timestamps();
         });
+        (require database_path('migrations/2026_12_24_000001_scope_checklists_by_team.php'))->up();
         Schema::create('finalisasis', function (Blueprint $table) {
             $table->id(); $table->integer('checklist_id');
             $table->string('approve'); $table->timestamps();
@@ -103,7 +105,7 @@ class LeaderCsApiTest extends TestCase
             $table->decimal('lain_lain')->nullable();
             $table->timestamps();
         });
-        DB::table('areas')->insert(['id' => 1, 'nama_area' => 'Lobby']);
+        DB::table('areas')->insert(['id' => 1, 'nama_area' => 'Lobby', 'kerjasama_id' => 3]);
         DB::table('subareas')->insert(['id' => 1, 'name' => 'Lantai']);
         DB::table('area_sub')->insert(['area_id' => 1, 'subarea_id' => 1]);
         DB::table('jabatans')->insert([
@@ -153,6 +155,115 @@ class LeaderCsApiTest extends TestCase
         $request = Request::create('/api/mobile/v1/leader-cs', $method, $input);
         $request->setUserResolver(fn () => User::findOrFail($userId));
         return $request;
+    }
+
+    public function test_spvw_menu_scopes_and_leader_only_prayers(): void
+    {
+        DB::table('jabatans')->insert(['id' => 35, 'code_jabatan' => 'SPV-W']);
+        DB::table('divisis')->insert(['id' => 26, 'jabatan_id' => 35, 'name' => 'SPV-W']);
+        DB::table('users')->where('id', 1)->update(['jabatan_id' => 35, 'devisi_id' => 26]);
+        DB::table('absensis')->insert(['id' => 23, 'user_id' => 4, 'kerjasama_id' => 3,
+            'tanggal_absen' => today()->toDateString()]);
+        foreach ([2, 4] as $id) {
+            DB::connection('mysql2')->table('slip_gajis')->insert(['user_id' => $id,
+                'karyawan' => "Employee $id", 'bulan_tahun' => '2026-10']);
+        }
+        $controller = new LeaderCsController;
+        $this->assertSame([23], array_column($controller->attendance($this->request())->getData(true)['items'], 'id'));
+        $this->assertContains(4, array_column($controller->employees($this->request())->getData(true)['items'], 'id'));
+        DB::table('izins')->insert(['id' => 13, 'user_id' => 4, 'kerjasama_id' => 3,
+            'alasan_izin' => 'Sakit', 'approve_status' => 'process']);
+        $this->assertSame([13], array_column($controller->leaves($this->request())->getData(true)['items'], 'id'));
+        $this->assertNotContains(3, array_column($controller->ratings($this->request())->getData(true)['items'], 'id'));
+        $this->assertSame([], $controller->checklists($this->request())->getData(true)['items']);
+        $slips = $controller->slips($this->request('GET', ['month' => '2026-10']))->getData(true);
+        $this->assertSame(['Employee 4'], array_column($slips['items'], 'name'));
+        $this->expectException(HttpException::class);
+        $controller->prayers($this->request());
+    }
+
+    public function test_supervisor_leave_decisions_require_matching_position_division_and_placement(): void
+    {
+        DB::table('jabatans')->insert([['id' => 35, 'code_jabatan' => 'SPV-W'],
+            ['id' => 20, 'code_jabatan' => 'SPV-W'], ['id' => 2, 'code_jabatan' => 'IT']]);
+        DB::table('divisis')->insert(['id' => 2, 'jabatan_id' => 2, 'name' => 'IT']);
+        DB::table('users')->where('id', 1)->update(['jabatan_id' => 35]);
+        $controller = new LeaderCsController;
+        $listed = fn () => array_column($controller->leaves($this->request())->getData(true)['items'], 'id');
+        foreach ([[2, 2], [8, 2], [2, 7]] as [$position, $division]) {
+            DB::table('users')->where('id', 2)->update(['jabatan_id' => $position, 'devisi_id' => $division]);
+            $this->assertSame([], $listed());
+            foreach (['accept', 'denied'] as $decision) {
+                try {
+                    $controller->decideLeave($this->request('POST', ['decision' => $decision]), Izin::findOrFail(11));
+                    $this->fail('Keputusan di luar tim seharusnya ditolak.');
+                } catch (HttpException $e) {
+                    $this->assertSame(404, $e->getStatusCode());
+                }
+            }
+        }
+        $this->assertSame('process', Izin::findOrFail(11)->approve_status);
+        DB::table('users')->where('id', 2)->update(['jabatan_id' => 9, 'devisi_id' => 8]);
+        DB::table('users')->where('id', 1)->update(['jabatan_id' => 20]);
+        $this->assertSame([11], $listed());
+        $controller->decideLeave($this->request('POST', ['decision' => 'accept']), Izin::findOrFail(11));
+        $this->assertSame('accept', Izin::findOrFail(11)->approve_status);
+    }
+
+    public function test_spvw_team_filters_directory_routes_ratings_slips_and_checklists(): void
+    {
+        DB::table('jabatans')->insert([['id' => 35, 'code_jabatan' => 'SPV-W'],
+            ['id' => 20, 'code_jabatan' => 'SPV-W'], ['id' => 2, 'code_jabatan' => 'IT']]);
+        DB::table('divisis')->insert(['id' => 2, 'jabatan_id' => 2, 'name' => 'IT']);
+        DB::table('clients')->where('id', 3)->update(['kabupaten' => 'regional-A']);
+        DB::table('clients')->where('id', 4)->update(['kabupaten' => 'regional-B']);
+        foreach ([[5,2,2],[6,8,2],[7,9,7]] as [$id,$job,$division]) {
+            DB::table('users')->insert(['id'=>$id,'name'=>"uji$id",'nama_lengkap'=>"Uji $id",
+                'role_id'=>1,'jabatan_id'=>$job,'devisi_id'=>$division,'kerjasama_id'=>3]);
+        }
+        foreach ([2,3,4,5,6,7] as $id) {
+            DB::connection('mysql2')->table('slip_gajis')->insert(['user_id'=>$id,
+                'karyawan'=>"Employee $id", 'bulan_tahun'=>'2026-10']);
+            if ($id >= 4) DB::table('absensis')->insert(['id'=>20+$id,'user_id'=>$id,
+                'kerjasama_id'=>3,'tanggal_absen'=>today()->toDateString()]);
+        }
+        $controller = new LeaderCsController;
+        $created = [];
+        foreach ([[35,4,24,2,21],[20,2,21,4,24]] as [$job,$member,$attendance,$other,$outside]) {
+            DB::table('users')->where('id',1)->update(['jabatan_id'=>$job]);
+            foreach (['employees','ratings','attendance'] as $action) {
+                $rows = $controller->$action($this->request())->getData(true)['items'];
+                $this->assertSame([$action === 'attendance' ? $attendance : $member], array_column($rows,'id'));
+            }
+            $slips = $controller->slips($this->request('GET',['month'=>'2026-10']))->getData(true);
+            $this->assertSame(["Employee $member"],array_column($slips['items'],'name'));
+            foreach (['rate','ratingHistory'] as $method) {
+                try {
+                    $controller->$method($this->request('POST',['score'=>4]),$other);
+                    $this->fail('Cross-team rating access');
+                } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
+                    $this->assertSame(User::class,$e->getModel());
+                }
+            }
+            try {
+                $controller->attendanceRoute($this->request(),Absensi::findOrFail($outside));
+                $this->fail('Cross-team route access');
+            } catch (HttpException $e) {
+                $this->assertSame(404,$e->getStatusCode());
+            }
+            $created[$job] = $controller->createChecklist($this->request('POST',[
+                'area'=>'Lobby','sub_area'=>'Lantai','cleanliness'=>'bersih',
+            ]))->getData(true)['id'];
+            $this->assertSame([$created[$job]],array_column($controller->checklists($this->request())->getData(true)['items'],'id'));
+        }
+        foreach (['deleteChecklist','updateChecklist','approveChecklist'] as $method) {
+            try {
+                $controller->$method($this->request('POST'),\App\Models\Checklist::findOrFail($created[35]));
+                $this->fail('Cross-team checklist access');
+            } catch (HttpException $e) {
+                $this->assertSame(404,$e->getStatusCode());
+            }
+        }
     }
 
     public function test_lists_and_route_only_return_own_cleaning_service_placement(): void

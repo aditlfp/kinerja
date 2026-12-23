@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\Concerns\LocksRekapByDueDate;
 use App\Http\Middleware\EmployeeMenu;
 use App\Models\FinishedTraining;
-use App\Models\Jabatan;
 use App\Models\KeteranganLanjutan;
 use App\Models\Overtime;
 use App\Models\PerformanceCuts;
@@ -20,6 +19,8 @@ use App\Notifications\OvertimeSubmitted;
 use App\Notifications\PersonInSubmitted;
 use App\Notifications\PersonOutSubmitted;
 use App\Services\ApprovalNotificationService;
+use App\Services\SpvwRecapAccess;
+use App\Services\MobileRecapScope;
 use Illuminate\Support\Facades\Notification;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,11 +36,22 @@ class LeaderCsRekapController extends Controller
 
     private const TYPES = ['lembur', 'personil-keluar', 'personil-masuk', 'potongan', 'lepas-training', 'keterangan-lanjutan'];
 
-    private function leader(Request $request): User
+    private function scope(Request $request, bool $overview = false): MobileRecapScope
     {
         $user = $request->user();
-        abort_unless($user instanceof User && EmployeeMenu::leaderCs($user), 403);
-        return $user;
+        abort_unless($user instanceof User && EmployeeMenu::eligible($user), 403);
+        if (EmployeeMenu::leaderCs($user)) {
+            return new MobileRecapScope($user);
+        }
+        abort_unless($user->jabatan?->code_jabatan === 'SPV-W' && (int) $user->id !== 7, 403);
+        if ($overview && !$request->filled('client_id')) {
+            return new MobileRecapScope($user, null, true);
+        }
+        $input = $request->validate(['client_id' => 'required|integer|min:1']);
+        $clientId = (int) $input['client_id'];
+        abort_unless(SpvwRecapAccess::clients($user)->whereKey($clientId)->exists(), 403,
+            'Mitra tidak tersedia untuk akun ini.');
+        return new MobileRecapScope($user, $clientId, true);
     }
 
     private function type(string $type): string
@@ -68,64 +80,63 @@ class LeaderCsRekapController extends Controller
         abort_if($this->isSubmissionLockedByDueDate(), 403, $this->rekapLockedMessage());
     }
 
-    private function staff(User $leader): Builder
+    private function scoped(MobileRecapScope $scope, string $type): Builder
     {
-        return User::query()->where('kerjasama_id', $leader->kerjasama_id)
-            ->whereHas('jabatan', fn (Builder $q) => $q->where('type_jabatan', $leader->jabatan->type_jabatan));
-    }
-
-    private function scoped(User $leader, string $type): Builder
-    {
-        return match ($type) {
-            'lembur' => Overtime::query()->with('user:id,nama_lengkap')
-                ->whereHas('user', fn (Builder $q) => $this->scopeStaff($q, $leader)),
-            'personil-keluar' => PersonOut::query()->with('user:id,nama_lengkap')
-                ->whereHas('user', fn (Builder $q) => $this->scopeStaff($q->withTrashed(), $leader)),
-            'personil-masuk' => PersonIn::query()->with('jabatan:id,name_jabatan')
-                ->where('client_id', $leader->kerjasama->client_id)
-                ->whereHas('jabatan', fn (Builder $q) => $q->where('type_jabatan', $leader->jabatan->type_jabatan)),
-            'potongan' => PerformanceCuts::query()->with('user:id,nama_lengkap')
-                ->whereHas('user', fn (Builder $q) => $this->scopeStaff($q, $leader)),
-            'lepas-training' => FinishedTraining::query()->with('user:id,nama_lengkap')
-                ->whereHas('user', fn (Builder $q) => $this->scopeStaff($q, $leader)),
-            'keterangan-lanjutan' => KeteranganLanjutan::query()->with('user:id,nama_lengkap')
-                ->whereHas('user', fn (Builder $q) => $q->where('kerjasama_id', $leader->kerjasama_id)),
+        if ($type === 'personil-masuk') {
+            return PersonIn::query()->with('jabatan:id,name_jabatan')
+                ->where('client_id', $scope->clientId ?? $scope->user->kerjasama->client_id)
+                ->whereIn('jabatan_id', $scope->positions()->select('id'));
+        }
+        if ($type === 'keterangan-lanjutan') {
+            $query = KeteranganLanjutan::with('user:id,nama_lengkap');
+            return $scope->supervisor
+                ? $query->where('created_by_user_id', $scope->user->id)
+                : $query->whereHas('user', fn ($q) => $q->where('kerjasama_id', $scope->user->kerjasama_id));
+        }
+        $model = match ($type) {
+            'lembur' => Overtime::class,
+            'personil-keluar' => PersonOut::class,
+            'potongan' => PerformanceCuts::class,
+            'lepas-training' => FinishedTraining::class,
         };
-    }
-
-    private function scopeStaff(Builder $query, User $leader): void
-    {
-        $query->where('kerjasama_id', $leader->kerjasama_id)
-            ->whereHas('jabatan', fn (Builder $q) => $q->where('type_jabatan', $leader->jabatan->type_jabatan));
+        return $model::with('user:id,nama_lengkap')->whereHas('user', function (Builder $query) use ($scope, $type) {
+            if ($type === 'personil-keluar') $query->withTrashed();
+            $scope->staff($query, $type === 'potongan');
+        });
     }
 
     public function overview(Request $request)
     {
-        $leader = $this->leader($request);
+        $scope = $this->scope($request, true);
+        $data = $this->submissionWindow();
+        if ($scope->supervisor) {
+            $data['clients'] = SpvwRecapAccess::clients($scope->user)->get();
+            $data['client_id'] = $scope->clientId;
+            if (!$scope->clientId) return response()->json($data);
+        }
         return response()->json([
-            ...$this->submissionWindow(),
-            'employees' => $this->staff($leader)->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
-            'positions' => Jabatan::where('type_jabatan', $leader->jabatan->type_jabatan)
-                ->orderBy('name_jabatan')->get(['id', 'name_jabatan']),
+            ...$data,
+            'employees' => $scope->staff()->orderBy('nama_lengkap')->get(['id', 'nama_lengkap']),
+            'positions' => $scope->positions()->orderBy('name_jabatan')->get(['id', 'name_jabatan']),
         ]);
     }
 
     public function index(Request $request, string $type)
     {
-        $leader = $this->leader($request);
+        $scope = $this->scope($request);
         $this->type($type);
         $input = $request->validate(['month' => 'nullable|date_format:Y-m', 'status' => 'nullable|string|max:30',
             'page' => 'nullable|integer|min:1']);
         $month = $input['month'] ?? null;
-        $query = $this->history($leader, $type, $month);
-        if (!empty($input['status'])) $query->where('status', $input['status']);
+        $query = $this->history($scope, $type, $month);
+        if ($type !== 'keterangan-lanjutan' && !empty($input['status'])) $query->where('status', $input['status']);
         $page = $query->latest('id')->paginate(20);
         $window = $this->submissionWindow();
         $bulk = null;
         $currentMonth = $window['current_month'];
         if (!$window['locked'] && $type !== 'keterangan-lanjutan' && empty($input['status'])
             && ($month === null || $month === $currentMonth)) {
-            $drafts = $this->drafts($leader, $type, $currentMonth)->withoutEagerLoads()->get(['id', 'updated_at']);
+            $drafts = $this->drafts($scope, $type, $currentMonth)->withoutEagerLoads()->get(['id', 'updated_at']);
             $bulk = [
                 'count' => $drafts->count(),
                 'month' => $currentMonth,
@@ -136,9 +147,9 @@ class LeaderCsRekapController extends Controller
             ...$window, 'bulk' => $bulk]);
     }
 
-    private function history(User $leader, string $type, ?string $month): Builder
+    private function history(MobileRecapScope $scope, string $type, ?string $month): Builder
     {
-        $query = $this->scoped($leader, $type);
+        $query = $this->scoped($scope, $type);
         if ($month) {
             $date = Carbon::createFromFormat('!Y-m', $month);
             $column = match ($type) {
@@ -152,10 +163,10 @@ class LeaderCsRekapController extends Controller
         return $query;
     }
 
-    private function drafts(User $leader, string $type, string $month): Builder
+    private function drafts(MobileRecapScope $scope, string $type, string $month): Builder
     {
         abort_if($month !== now()->format('Y-m'), 409, 'Pengajuan massal hanya untuk bulan berjalan.');
-        $query = $this->history($leader, $type, $month);
+        $query = $this->history($scope, $type, $month);
         return $query->where(fn ($q) => $q->whereNull('status')->orWhereRaw("LOWER(status) IN ('pending', '')"))
             ->orderBy('id');
     }
@@ -167,10 +178,10 @@ class LeaderCsRekapController extends Controller
 
     public function save(Request $request, string $type, ?int $id = null)
     {
-        $leader = $this->leader($request);
+        $scope = $this->scope($request);
         $this->type($type);
         $this->writable();
-        $row = $id ? $this->scoped($leader, $type)->findOrFail($id) : null;
+        $row = $id ? $this->scoped($scope, $type)->findOrFail($id) : null;
         abort_if($id && $type === 'keterangan-lanjutan', 405);
         if ($row && !in_array(strtolower((string) $row->status), ['', 'pending'], true)) {
             abort(409, 'Data yang sudah diajukan tidak dapat diubah.');
@@ -202,13 +213,20 @@ class LeaderCsRekapController extends Controller
                 'entries.*.keterangan' => 'required|string'],
         });
         if (in_array($type, ['lembur', 'personil-keluar', 'potongan', 'lepas-training'], true)) {
-            abort_unless($this->staff($leader)->whereKey($data['user_id'])->exists(), 403);
+            abort_unless($scope->staff()->whereKey($data['user_id'])->exists(), 403);
         }
         if ($type === 'personil-masuk') {
-            abort_unless(Jabatan::whereKey($data['jabatan_id'])
-                ->where('type_jabatan', $leader->jabatan->type_jabatan)->exists(), 403);
-            $person = $this->staff($leader)->where('nama_lengkap', $data['fullname'])->first();
-            $data['client_id'] = $person?->kerjasama?->client_id ?? $leader->kerjasama->client_id;
+            abort_unless($scope->positions()->whereKey($data['jabatan_id'])->exists(), 403);
+            $data['client_id'] = $scope->clientId ?? $scope->user->kerjasama->client_id;
+            if ($scope->supervisor && $request->boolean('has_account')) {
+                $person = $scope->staff()->whereKey($request->validate(['account_id' => 'required|integer'])['account_id'])->firstOrFail();
+                $data['fullname'] = $person->nama_lengkap;
+            }
+            if ($scope->supervisor && !$row) {
+                $row = $this->scoped($scope, $type)->where('fullname', $data['fullname'])->first();
+                abort_if($row && !in_array(strtolower((string) $row->status), ['', 'pending'], true), 409,
+                    'Personil ini sudah diajukan.');
+            }
         }
         if ($type === 'personil-keluar' && !$row) {
             abort_if(PersonOut::where('user_id', $data['user_id'])->exists(), 422,
@@ -222,10 +240,10 @@ class LeaderCsRekapController extends Controller
             }
         }
         if ($type === 'keterangan-lanjutan') {
-            $data = ['user_id' => $leader->id, 'keterangan' => $data['entries']];
+            $data = ['user_id' => $scope->user->id, 'keterangan' => $data['entries']];
         }
-        $data['created_by_user_id'] = $leader->id;
-        if (!$row) $data['status'] = $type === 'keterangan-lanjutan' ? null : 'pending';
+        $data['created_by_user_id'] = $scope->user->id;
+        if (!$row && $type !== 'keterangan-lanjutan') $data['status'] = 'pending';
         if ($row) $row->update($data);
         else $row = match ($type) {
             'lembur' => Overtime::create($data), 'personil-keluar' => PersonOut::create($data),
@@ -238,10 +256,11 @@ class LeaderCsRekapController extends Controller
 
     public function delete(Request $request, string $type, int $id)
     {
-        $leader = $this->leader($request);
+        $scope = $this->scope($request);
         $this->type($type);
         $this->writable();
-        $row = $this->scoped($leader, $type)->findOrFail($id);
+        abort_if($scope->supervisor && $type === 'keterangan-lanjutan', 405);
+        $row = $this->scoped($scope, $type)->findOrFail($id);
         abort_if(!in_array(strtolower((string) ($row->status ?? 'pending')), ['', 'pending'], true), 409);
         $row->delete();
         return response()->json(['message' => 'Rekap dihapus.']);
@@ -249,23 +268,23 @@ class LeaderCsRekapController extends Controller
 
     public function submit(Request $request, string $type, int $id)
     {
-        $leader = $this->leader($request);
+        $scope = $this->scope($request);
         $this->type($type);
         $this->writable();
         abort_if($type === 'keterangan-lanjutan', 405);
-        DB::transaction(function () use ($leader, $type, $id) {
-            $row = $this->scoped($leader, $type)->lockForUpdate()->findOrFail($id);
+        DB::transaction(function () use ($scope, $type, $id) {
+            $row = $this->scoped($scope, $type)->lockForUpdate()->findOrFail($id);
             abort_if(!in_array(strtolower((string) $row->status), ['', 'pending'], true), 409,
                 'Rekap ini sudah diajukan.');
             $row->update(['status' => 'Di Ajukan']);
-            $this->notifySubmission($leader, $type, $row->newCollection([$row]));
+            $this->notifySubmission($scope, $type, $row->newCollection([$row]));
         });
         return response()->json(['message' => 'Rekap berhasil diajukan.']);
     }
 
     public function submitAll(Request $request, string $type)
     {
-        $leader = $this->leader($request);
+        $scope = $this->scope($request);
         $this->type($type);
         abort_if($type === 'keterangan-lanjutan', 405);
         $this->writable();
@@ -273,8 +292,8 @@ class LeaderCsRekapController extends Controller
             'month' => 'required|date_format:Y-m',
             'snapshot' => 'required|string|size:64',
         ]);
-        $count = DB::transaction(function () use ($leader, $type, $input) {
-            $rows = $this->drafts($leader, $type, $input['month'])->lockForUpdate()->get();
+        $count = DB::transaction(function () use ($scope, $type, $input) {
+            $rows = $this->drafts($scope, $type, $input['month'])->lockForUpdate()->get();
             $this->writable();
             abort_if($input['month'] !== now()->format('Y-m') || $rows->isEmpty() || $this->snapshot($rows) !== $input['snapshot'], 409,
                 'Daftar draf berubah. Periksa kembali sebelum mengajukan.');
@@ -283,14 +302,16 @@ class LeaderCsRekapController extends Controller
             foreach ($rows as $row) {
                 $row->status = 'Di Ajukan';
             }
-            $this->notifySubmission($leader, $type, $rows);
+            $this->notifySubmission($scope, $type, $rows);
             return $rows->count();
         });
         return response()->json(['submitted' => $count, 'message' => 'Rekap berhasil diajukan.']);
     }
 
-    private function notifySubmission(User $leader, string $type, Collection $rows): void
+    private function notifySubmission(MobileRecapScope $scope, string $type, Collection $rows): void
     {
+        // Web SPV-W submissions have no CO-CS or CO-SCR approver target.
+        if ($scope->supervisor) return;
         if (in_array($type, ['lembur', 'personil-keluar'], true)) {
             $approvers = User::whereHas('jabatan', fn (Builder $q) => $q->where('code_jabatan', 'SPV'))->get();
             foreach ($rows as $row) {
@@ -300,12 +321,12 @@ class LeaderCsRekapController extends Controller
         } else {
             $row = $rows->first();
             $notification = match ($type) {
-                'personil-masuk' => new PersonInSubmitted($row, (int) $leader->kerjasama_id),
+                'personil-masuk' => new PersonInSubmitted($row, (int) $scope->user->kerjasama_id),
                 'potongan' => new CuttingSubmitted($row->fresh('user')),
                 'lepas-training' => new FinishedTrainingSubmitted($row->fresh('user')),
             };
             app(ApprovalNotificationService::class)->sendToApprovers(
-                'CO-CS', (int) $leader->kerjasama_id,
+                'CO-CS', (int) $scope->user->kerjasama_id,
                 match ($type) {
                     'personil-masuk' => 'person_in', 'potongan' => 'cutting',
                     'lepas-training' => 'finished_training',

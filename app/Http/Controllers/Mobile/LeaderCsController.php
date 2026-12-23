@@ -13,6 +13,7 @@ use App\Models\Laporan;
 use App\Models\Rating;
 use App\Models\SlipGaji;
 use App\Models\User;
+use App\Services\SpvwTeam;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -25,16 +26,24 @@ class LeaderCsController extends Controller
     private const CREW_CODES = ['OCS', 'CO-CS'];
     private const PRAYER_CODES = ['OCS', 'CO-CS', 'TMN', 'TKS', 'SA', 'PBI'];
 
-    private function leader(Request $request): User
+    private function supervisor(User $user): bool
+    {
+        return EmployeeMenu::eligible($user) && $user->jabatan?->code_jabatan === 'SPV-W';
+    }
+
+    private function leader(Request $request, bool $allowSupervisor = true): User
     {
         $user = $request->user();
-        abort_unless($user instanceof User && EmployeeMenu::leaderCs($user), 403,
-            'Menu ini hanya untuk Leader CS.');
+        abort_unless($user instanceof User && (EmployeeMenu::leaderCs($user)
+            || ($allowSupervisor && $this->supervisor($user))), 403, 'Menu tidak tersedia untuk akun ini.');
         return $user;
     }
 
     private function crew(User $leader, array $codes = self::CREW_CODES): Builder
     {
+        if ($this->supervisor($leader)) {
+            return SpvwTeam::members($leader, local: true);
+        }
         return User::query()->where('kerjasama_id', $leader->kerjasama_id)
             ->whereHas('divisi.jabatan', fn (Builder $query) =>
                 $query->whereIn('code_jabatan', $codes));
@@ -45,14 +54,27 @@ class LeaderCsController extends Controller
         return $this->crew($leader, $codes)->whereKey($id)->firstOrFail();
     }
 
+    private function attendanceScope(User $leader): Builder
+    {
+        if ($this->supervisor($leader)) {
+            return Absensi::whereIn('user_id', SpvwTeam::members($leader)->select('users.id'))
+                ->whereHas('user', fn ($q) => $q->whereColumn('users.kerjasama_id', 'absensis.kerjasama_id'));
+        }
+        return Absensi::where('kerjasama_id', $leader->kerjasama_id)
+            ->whereHas('user.divisi.jabatan', fn ($q) => $q->whereIn('code_jabatan', self::CREW_CODES));
+    }
+
     public function employees(Request $request)
     {
         $leader = $this->leader($request);
         $input = $request->validate(['q' => 'nullable|string|max:80', 'page' => 'nullable|integer|min:1']);
-        $page = $this->crew($leader)->with(['divisi.jabatan', 'kerjasama.client'])
-            ->when($input['q'] ?? null, fn (Builder $query, string $q) =>
-                $query->where('nama_lengkap', 'like', '%'.$q.'%'))
-            ->orderBy('nama_lengkap')->paginate(30);
+        $directory = $this->supervisor($leader) ? SpvwTeam::members($leader) : $this->crew($leader);
+        $page = $directory
+            ->select(['id', 'nama_lengkap', 'name', 'email', 'devisi_id', 'kerjasama_id'])
+            ->with(['divisi:id,name,jabatan_id', 'divisi.jabatan:id,name_jabatan', 'kerjasama:id,client_id', 'kerjasama.client:id,name'])
+            ->when($request->filled('q'), fn (Builder $query) =>
+                $query->where('nama_lengkap', 'like', '%'.trim($input['q']).'%'))
+            ->orderBy('nama_lengkap')->orderBy('id')->paginate(30);
         return response()->json(['items' => $page->getCollection()->map(fn (User $user) => [
             'id' => $user->id, 'name' => $user->nama_lengkap,
             'username' => $user->name, 'email' => $user->email,
@@ -68,14 +90,10 @@ class LeaderCsController extends Controller
         $input = $request->validate(['month' => 'nullable|date_format:Y-m',
             'page' => 'nullable|integer|min:1', 'user_id' => 'nullable|integer|min:1']);
         $month = Carbon::createFromFormat('!Y-m', $input['month'] ?? now()->format('Y-m'));
-        $query = Absensi::with(['user:id,nama_lengkap', 'shift:id,shift_name'])
-            ->where('kerjasama_id', $leader->kerjasama_id)
-            ->whereHas('user.divisi.jabatan', fn (Builder $q) =>
-                $q->whereIn('code_jabatan', self::CREW_CODES))
+        $query = $this->attendanceScope($leader)->with(['user:id,nama_lengkap', 'shift:id,shift_name'])
             ->whereBetween('tanggal_absen', [$month->copy()->startOfMonth()->toDateString(),
                 $month->copy()->endOfMonth()->toDateString()]);
         if (isset($input['user_id'])) {
-            $this->crewMember($leader, (int) $input['user_id']);
             $query->where('user_id', $input['user_id']);
         }
         $page = $query->latest('id')->paginate(31);
@@ -92,11 +110,14 @@ class LeaderCsController extends Controller
     public function attendanceRoute(Request $request, Absensi $attendance)
     {
         $leader = $this->leader($request);
-        abort_unless((int) $attendance->kerjasama_id === (int) $leader->kerjasama_id, 404);
-        $this->crewMember($leader, (int) $attendance->user_id);
+        abort_unless($this->attendanceScope($leader)->whereKey($attendance->id)->exists(), 404);
+        if (!$this->supervisor($leader)) {
+            $this->crewMember($leader, (int) $attendance->user_id);
+        }
         $input = $request->validate(['after_id' => 'nullable|integer|min:0']);
         $points = DB::table('attendance_location_points')
             ->where('attendance_id', $attendance->id)
+            ->where('user_id', $attendance->user_id)
             ->where('id', '>', (int) ($input['after_id'] ?? 0))
             ->orderBy('id')->limit(1000)
             ->get(['id', 'latitude', 'longitude', 'recorded_at']);
@@ -104,13 +125,22 @@ class LeaderCsController extends Controller
             'next_cursor' => $points->count() === 1000 ? $points->last()->id : null]);
     }
 
+    private function leaveScope(User $leader): Builder
+    {
+        $query = Izin::where('kerjasama_id', $leader->kerjasama_id);
+        if (!$this->supervisor($leader)) {
+            return $query->whereHas('user');
+        }
+
+        return $query->whereIn('user_id', $this->crew($leader)->select('users.id'));
+    }
+
     public function leaves(Request $request)
     {
         $leader = $this->leader($request);
         $request->validate(['page' => 'nullable|integer|min:1']);
-        $page = Izin::with(['user:id,nama_lengkap', 'shift:id,shift_name'])
-            ->where('kerjasama_id', $leader->kerjasama_id)
-            ->whereHas('user')->latest('id')->paginate(30);
+        $page = $this->leaveScope($leader)->with(['user:id,nama_lengkap', 'shift:id,shift_name'])
+            ->latest('id')->paginate(30);
         return response()->json(['items' => $page->getCollection()->map(fn (Izin $row) => [
             'id' => $row->id, 'name' => $row->user?->nama_lengkap,
             'shift' => $row->shift?->shift_name, 'reason' => $row->alasan_izin,
@@ -124,18 +154,16 @@ class LeaderCsController extends Controller
     {
         $leader = $this->leader($request);
         $input = $request->validate(['decision' => ['required', Rule::in(['accept', 'denied'])]]);
-        abort_unless((int) $leave->kerjasama_id === (int) $leader->kerjasama_id
-            && $leave->user()->exists(), 404);
-        abort_unless($leave->approve_status === 'process', 409,
-            'Pengajuan ini sudah diputuskan.');
-        $leave->approve_status = $input['decision'];
-        $leave->save();
-        return response()->json(['status' => $leave->approve_status]);
+        $query = $this->leaveScope($leader)->whereKey($leave->id);
+        abort_unless((clone $query)->exists(), 404);
+        $updated = $query->where('approve_status', 'process')->update(['approve_status' => $input['decision']]);
+        abort_unless($updated, 409, 'Pengajuan ini sudah diputuskan.');
+        return response()->json(['status' => $input['decision']]);
     }
 
     public function prayers(Request $request)
     {
-        $leader = $this->leader($request);
+        $leader = $this->leader($request, false);
         $crew = $this->crew($leader, self::PRAYER_CODES)->get(['id', 'nama_lengkap']);
         $rows = Absensi::where('kerjasama_id', $leader->kerjasama_id)
             ->whereDate('tanggal_absen', today())
@@ -152,7 +180,7 @@ class LeaderCsController extends Controller
 
     public function submitPrayer(Request $request)
     {
-        $leader = $this->leader($request);
+        $leader = $this->leader($request, false);
         $input = $request->validate(['user_ids' => 'required|array|min:1|max:200',
             'user_ids.*' => 'required|integer|distinct|min:1',
             'photo' => 'required|image|mimes:jpg,jpeg,png,webp|max:10240']);
@@ -211,24 +239,36 @@ class LeaderCsController extends Controller
         $end = now()->endOfMonth();
         return response()->json([
             'attendance' => Absensi::where('user_id', $userId)
+                ->when($this->supervisor($leader), fn ($q) => $q->where('kerjasama_id', $leader->kerjasama_id))
                 ->whereBetween('tanggal_absen', [$start->toDateString(), $end->toDateString()])
                 ->latest('id')->limit(100)->get(['tanggal_absen', 'absensi_type_masuk',
                     'absensi_type_pulang', 'keterangan']),
             'reports' => Laporan::where('user_id', $userId)
+                ->when($this->supervisor($leader), fn ($q) => $q->where('client_id', $leader->kerjasama->client_id))
                 ->whereBetween('created_at', [$start, $end])
                 ->latest('id')->limit(100)->get(['id', 'keterangan', 'created_at']),
         ]);
     }
 
+    private function checklistScope(User $leader): Builder
+    {
+        return Checklist::where(Checklist::team($leader));
+    }
+
+    private function checklistAreasQuery(User $leader): Builder
+    {
+        return AreaSub::whereHas('area', fn ($q) => $q->where('kerjasama_id', $leader->kerjasama_id));
+    }
+
     public function checklists(Request $request)
     {
-        $this->leader($request);
+        $leader = $this->leader($request);
         $input = $request->validate(['start' => 'nullable|date',
             'end' => 'nullable|date|after_or_equal:start', 'page' => 'nullable|integer|min:1']);
         $start = Carbon::parse($input['start'] ?? now()->startOfMonth()->toDateString())->startOfDay();
         $end = Carbon::parse($input['end'] ?? today()->toDateString())->endOfDay();
         abort_if($start->diffInDays($end) > 92, 422, 'Rentang maksimal 93 hari.');
-        $page = Checklist::whereBetween('created_at', [$start, $end])
+        $page = $this->checklistScope($leader)->whereBetween('created_at', [$start, $end])
             ->latest('id')->paginate(30);
         $approved = Finalisasi::whereIn('checklist_id', $page->getCollection()->pluck('id'))
             ->pluck('checklist_id')->all();
@@ -241,20 +281,20 @@ class LeaderCsController extends Controller
 
     public function checklistAreas(Request $request)
     {
-        $this->leader($request);
-        return response()->json(['items' => AreaSub::with(['area', 'subarea'])->get()
+        $leader = $this->leader($request);
+        return response()->json(['items' => $this->checklistAreasQuery($leader)->with(['area', 'subarea'])->get()
             ->filter(fn (AreaSub $row) => $row->area && $row->subarea)
             ->map(fn (AreaSub $row) => ['area' => $row->area->nama_area,
                 'sub_area' => $row->subarea->name])->unique(fn ($row) =>
                 $row['area'].'|'.$row['sub_area'])->values()]);
     }
 
-    private function checklistInput(Request $request): array
+    private function checklistInput(Request $request, User $leader): array
     {
         $input = $request->validate(['area' => 'required|string|max:255',
             'sub_area' => 'required|string|max:255',
             'cleanliness' => ['required', Rule::in(['bersih', 'cukup', 'kurang'])]]);
-        abort_unless(AreaSub::whereHas('area', fn (Builder $query) =>
+        abort_unless($this->checklistAreasQuery($leader)->whereHas('area', fn (Builder $query) =>
             $query->where('nama_area', $input['area']))
             ->whereHas('subarea', fn (Builder $query) =>
                 $query->where('name', $input['sub_area']))->exists(), 422,
@@ -264,19 +304,25 @@ class LeaderCsController extends Controller
 
     public function createChecklist(Request $request)
     {
-        $this->leader($request);
-        $input = $this->checklistInput($request);
-        $row = Checklist::create(['area' => $input['area'], 'sub_area' => $input['sub_area'],
+        $leader = $this->leader($request);
+        $input = $this->checklistInput($request, $leader);
+        $row = Checklist::create(Checklist::team($leader) + ['area' => $input['area'], 'sub_area' => $input['sub_area'],
             'tingkat_bersih' => $input['cleanliness']]);
         return response()->json(['id' => $row->id], 201);
     }
 
-    public function updateChecklist(Request $request, Checklist $checklist)
+    private function ensureChecklistEditable(User $leader, Checklist $checklist): void
     {
-        $this->leader($request);
+        abort_unless($this->checklistScope($leader)->whereKey($checklist->id)->exists(), 404);
         abort_if(Finalisasi::where('checklist_id', $checklist->id)->exists(), 409,
             'Checklist sudah disetujui.');
-        $input = $this->checklistInput($request);
+    }
+
+    public function updateChecklist(Request $request, Checklist $checklist)
+    {
+        $leader = $this->leader($request);
+        $this->ensureChecklistEditable($leader, $checklist);
+        $input = $this->checklistInput($request, $leader);
         $checklist->update(['area' => $input['area'], 'sub_area' => $input['sub_area'],
             'tingkat_bersih' => $input['cleanliness']]);
         return response()->json(['updated' => true]);
@@ -284,19 +330,17 @@ class LeaderCsController extends Controller
 
     public function deleteChecklist(Request $request, Checklist $checklist)
     {
-        $this->leader($request);
-        abort_if(Finalisasi::where('checklist_id', $checklist->id)->exists(), 409,
-            'Checklist sudah disetujui.');
+        $leader = $this->leader($request);
+        $this->ensureChecklistEditable($leader, $checklist);
         $checklist->delete();
         return response()->json(['deleted' => true]);
     }
 
     public function approveChecklist(Request $request, Checklist $checklist)
     {
-        $this->leader($request);
+        $leader = $this->leader($request);
+        $this->ensureChecklistEditable($leader, $checklist);
         $request->validate(['signature' => 'required|image|mimes:png|max:2048']);
-        abort_if(Finalisasi::where('checklist_id', $checklist->id)->exists(), 409,
-            'Checklist sudah disetujui.');
         $path = $request->file('signature')->store('signatures', 'public');
         Finalisasi::create(['checklist_id' => $checklist->id, 'approve' => $path]);
         return response()->json(['approved' => true]);
@@ -308,8 +352,10 @@ class LeaderCsController extends Controller
         $input = $request->validate(['month' => 'nullable|date_format:Y-m',
             'page' => 'nullable|integer|min:1']);
         $month = $input['month'] ?? now()->subMonth()->format('Y-m');
-        $ids = User::where('kerjasama_id', $leader->kerjasama_id)
-            ->whereIn('jabatan_id', [9, 10])->pluck('id');
+        $ids = $this->supervisor($leader)
+            ? SpvwTeam::members($leader)
+            : User::where('kerjasama_id', $leader->kerjasama_id)->whereIn('jabatan_id', [9, 10]);
+        $ids = $ids->pluck('id');
         $page = SlipGaji::whereIn('user_id', $ids)
             ->where('bulan_tahun', $month)->orderBy('karyawan')->paginate(30);
         return response()->json(['month' => $month,

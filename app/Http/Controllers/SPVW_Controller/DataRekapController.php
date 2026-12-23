@@ -4,9 +4,8 @@ namespace App\Http\Controllers\SPVW_Controller;
 
 use App\Http\Controllers\Concerns\LocksRekapByDueDate;
 use App\Http\Controllers\Controller;
-use App\Models\Client;
+use App\Services\SpvwRecapAccess;
 use App\Models\RekapDueDateSetting;
-use App\Models\User;
 
 class DataRekapController extends Controller
 {
@@ -22,40 +21,7 @@ class DataRekapController extends Controller
             ? (int) request('client_id', 0)
             : (int) session($sessionKey, 0);
 
-        $authClientKabupaten = auth()->user()->kerjasama?->client?->kabupaten;
-        $allowedKabupaten = $this->nearbyKabupatenTerms($authClientKabupaten);
-        $ownClientId = (int) (auth()->user()->kerjasama?->client_id ?? 0);
-
-        $clients = Client::query()
-            ->select(['id', 'name'])
-            ->when($allowedKabupaten, fn($query) => $query->where(function ($q) use ($allowedKabupaten) {
-                foreach ($allowedKabupaten as $kabupaten) {
-                    $q->orWhere('kabupaten', 'like', "%{$kabupaten}%");
-                }
-            }))
-            ->when(in_array((int) (auth()->user()->jabatan_id ?? 0), [35, 20], true), function ($query) use ($ownClientId) {
-                $allowedJabatanIds = ((int) (auth()->user()->jabatan_id ?? 0) == 35)
-                    ? [8, 11, 16, 17, 18]
-                    : [9, 10, 34, 36];
-
-                $query->where(function ($visibility) use ($allowedJabatanIds, $ownClientId) {
-                    $visibility->whereHas('kerjasama', function ($kerjasamaQuery) use ($allowedJabatanIds) {
-                        $kerjasamaQuery->whereIn('id', User::query()
-                            ->select('kerjasama_id')
-                            ->whereIn('jabatan_id', $allowedJabatanIds)
-                            ->whereNotNull('kerjasama_id'));
-                    });
-
-                    // A supervisor must always be able to pick the mitra they
-                    // are assigned to, even when none of its staff holds a
-                    // jabatan they may review yet.
-                    if ($ownClientId > 0) {
-                        $visibility->orWhere('id', $ownClientId);
-                    }
-                });
-            })
-            ->orderBy('name')
-            ->get();
+        $clients = SpvwRecapAccess::clients(auth()->user())->get();
 
         if ($isResetFilter) {
             $selectedClientId = 0;
@@ -86,20 +52,5 @@ class DataRekapController extends Controller
             'isAfterDueDate' => $isAfterDueDate,
             'isSubmissionLocked' => $isAfterDueDate,
         ]);
-    }
-
-    private function nearbyKabupatenTerms(?string $kabupaten): array
-    {
-        $kabupaten = strtolower((string) $kabupaten);
-
-        foreach (config('client_area', []) as $terms) {
-            foreach ($terms as $term) {
-                if (str_contains($kabupaten, $term)) {
-                    return $terms;
-                }
-            }
-        }
-
-        return $kabupaten ? [$kabupaten] : [];
     }
 }

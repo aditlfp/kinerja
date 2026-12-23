@@ -39,31 +39,13 @@ class AbsensiController extends Controller
         $isRegionalAttendanceUser = $this->isRegionalAttendanceUser($user);
         $now = Carbon::now();
         $today = $now->format('Y-m-d');
-        $todayName = $now->translatedFormat('l'); // Nama hari dalam bahasa lokal
 
         // Gunakan relasi divisi dari user yang sudah di-eager load
         $dev = $user->divisi ? collect([$user->divisi]) : collect();
 
         // $client = Client::all();
 
-        // Determine shift if not SPV-W
-        if ($user->divisi->jabatan->code_jabatan != 'SPV-W') {
-            $startTime = match (true) {
-                $now->between(Carbon::createFromTime(4, 0), Carbon::createFromTime(11, 0)) => '04:00',
-                $now->between(Carbon::createFromTime(11, 0), Carbon::createFromTime(16, 0)) => '11:00',
-                default => '16:00',
-            };
-
-            $shift = Shift::query()
-                ->where('is_active', true)
-                ->where('jam_start', '>=', $startTime)
-                ->where('client_id', $user->kerjasama->client_id)
-                ->where('jabatan_id', $user->jabatan_id)
-                ->orderBy('jam_start', 'asc')
-                ->get();
-        } else {
-            $shift = $now->format('H:i');
-        }
+        ['shift' => $shift, 'tesLib' => $tesLib, 'afaLib' => $afaLib] = $this->schedule($user, $now);
 
         // Absensi dan jadwal user
         $absensi = Absensi::query()
@@ -101,30 +83,6 @@ class AbsensiController extends Controller
             ->where('tanggal_absen', $today)
             ->first();
 
-        // Cek hari libur (khusus kerjasama_id == 1)
-        $tesLib = '';
-        $afaLib = false;
-
-        if ($user->kerjasama_id == 1) {
-            $hLib = $now->isoFormat('dddd');
-            $liburNasional = false;
-
-            try {
-                $year = $now->year;
-                $holidayDates = Cache::remember("holidays.national.{$year}", 86400, function () {
-                    $response = httped::timeout(5)->get('https://raw.githubusercontent.com/guangrei/APIHariLibur_V2/main/holidays.json');
-                    return collect($response->json() ?? [])->keys()->all();
-                });
-
-                $liburNasional = in_array($today, $holidayDates, true);
-                $tesLib = $liburNasional ? $today : '';
-            } catch (\Exception $e) {
-                // Fallback graceful jika API offline
-            }
-
-            $afaLib = in_array($hLib, ['Minggu', 'Sabtu']) || ($liburNasional && $user->devisi_id != 26);
-        }
-
         // Lokasi terkait
         $harLok = Lokasi::with('client:id,name,kabupaten')
             ->where('client_id', $user->kerjasama->client_id)
@@ -150,6 +108,65 @@ class AbsensiController extends Controller
             $harLok = $lokLok->first() ?? $harLok;
         }
 
+        return view('absensi.index', compact('penempatan', 'lokLok', 'userL', 'tesLib', 'afaLib', 'shift', 'dev', 'absensi', 'harLok', 'dirShift'));
+    }
+
+    public function schedule(User $user, Carbon $now, bool $mobile = false): array
+    {
+        $today = $now->toDateString();
+        $todayName = $now->translatedFormat('l');
+        // Determine shift if not SPV-W
+        $fixed = match (true) {
+            $user->divisi->jabatan->name_jabatan === 'DIREKSI' => 145,
+            $user->jabatan?->code_jabatan === 'SPV-W' || $user->divisi->jabatan->code_jabatan === 'SPV-W' => 195,
+            (int) $user->devisi_id === 12 => 200,
+            default => null,
+        };
+        if ($mobile && $fixed) {
+            $shift = Shift::whereKey($fixed)->where('is_active', true)
+                ->when($fixed === 200, fn ($q) => $q->where('client_id', $user->kerjasama->client_id))->get();
+        } elseif ($user->divisi->jabatan->code_jabatan != 'SPV-W') {
+            $startTime = match (true) {
+                $now->between(Carbon::createFromTime(4, 0), Carbon::createFromTime(11, 0)) => '04:00',
+                $now->between(Carbon::createFromTime(11, 0), Carbon::createFromTime(16, 0)) => '11:00',
+                default => '16:00',
+            };
+
+            $shift = Shift::query()
+                ->where('is_active', true)
+                ->where('jam_start', '>=', $startTime)
+                ->where('client_id', $user->kerjasama->client_id)
+                ->where('jabatan_id', $user->jabatan_id)
+                ->orderBy('jam_start', 'asc')
+                ->get();
+        } else {
+            $shift = $now->format('H:i');
+        }
+
+        // Cek hari libur (khusus kerjasama_id == 1)
+        $tesLib = '';
+        $afaLib = false;
+
+        if ($user->kerjasama_id == 1) {
+            $hLib = $now->isoFormat('dddd');
+            $liburNasional = false;
+
+            try {
+                $year = $now->year;
+                $holidayDates = Cache::remember("holidays.national.{$year}", 86400, function () {
+                    $response = httped::timeout(5)->get('https://raw.githubusercontent.com/guangrei/APIHariLibur_V2/main/holidays.json');
+                    return collect($response->json() ?? [])->keys()->all();
+                });
+
+                $liburNasional = in_array($today, $holidayDates, true);
+                $tesLib = $liburNasional ? $today : '';
+            } catch (\Exception $e) {
+                // Fallback graceful jika API offline
+            }
+
+            $afaLib = in_array($hLib, ['Minggu', 'Sabtu']) || ($liburNasional && $user->devisi_id != 26);
+        }
+
         $matchedShifts = collect(); // default kosong
 
         if (!is_string($shift)) {
@@ -160,17 +177,13 @@ class AbsensiController extends Controller
 
                 $daysFromDb = json_decode($s->hari, true);
 
-                return in_array($todayName, $daysFromDb);
+                return is_array($daysFromDb) && in_array($todayName, $daysFromDb, true);
             });
         }
 
         $shift = $matchedShifts->isNotEmpty() ? $matchedShifts : $shift;
 
-        // if(Auth::user()->id == 709) {
-        //     dd($shift);
-        // }
-
-        return view('absensi.index', compact('penempatan', 'lokLok', 'userL', 'tesLib', 'afaLib', 'shift', 'dev', 'absensi', 'harLok', 'dirShift'));
+        return compact('shift', 'afaLib', 'tesLib');
     }
 
     public function getShift($cli, $jab)
@@ -1028,10 +1041,11 @@ class AbsensiController extends Controller
         $month = $filterDate->format('m');
         $year = $filterDate->year;
 
-        $pointId = Point::all();
+        $mobile = $request->is('api/mobile/v1/attendance/history');
+        $pointId = $mobile ? collect() : Point::all();
 
         // Base query
-        $baseQuery = Absensi::with(['point', 'shift', 'user'])->where('user_id', $userId);
+        $baseQuery = Absensi::with($mobile ? ['point', 'shift'] : ['point', 'shift', 'user'])->where('user_id', $userId);
 
         // Use 30-day range when no filter is given
         if (!$isFiltered) {
@@ -1041,19 +1055,7 @@ class AbsensiController extends Controller
                 ->whereBetween('created_at', [$startDate, $endDate])
                 ->orderBy('tanggal_absen', 'desc')
                 ->paginate(50);
-            $point = (clone $baseQuery)
-                ->whereNotNull('point_id')
-                ->whereBetween('created_at', [$startDate, $endDate])
-                ->get();
-            $absenTiga = (clone $baseQuery)
-                ->whereBetween('created_at', [$startDate, $endDate])
-                ->whereNotNull('absensi_type_masuk')
-                ->whereNotNull('absensi_type_pulang')
-                ->get();
-            $telat = (clone $baseQuery)
-                ->whereBetween('created_at', [$startDate, $endDate])
-                ->where('keterangan', 'telat')
-                ->paginate(50);
+            $bounds = [$startDate, $endDate];
 
             // Calculate effective working days for 30 days
             $hariEfektif = 0;
@@ -1075,9 +1077,7 @@ class AbsensiController extends Controller
                 ->paginate(50);
             $monthStart = Carbon::create($year, $month, 1)->startOfMonth();
             $monthEnd = Carbon::create($year, $month, 1)->endOfMonth();
-            $point = (clone $baseQuery)->whereNotNull('point_id')->whereBetween('created_at', [$monthStart, $monthEnd])->get();
-            $absenTiga = (clone $baseQuery)->whereBetween('created_at', [$monthStart, $monthEnd])->whereNotNull('absensi_type_masuk')->whereNotNull('absensi_type_pulang')->get();
-            $telat = (clone $baseQuery)->whereBetween('created_at', [$monthStart, $monthEnd])->where('keterangan', 'telat')->paginate(50);
+            $bounds = [$monthStart, $monthEnd];
 
             // Effective days for filtered month
             $date = Carbon::createFromDate($year, $month, 1);
@@ -1102,17 +1102,19 @@ class AbsensiController extends Controller
         $daysInMonth = $date->daysInMonth;
         $startOfMonth = $date->copy()->startOfMonth()->dayOfWeek;
 
-        // API data
-        $client = new HTTP();
-        $apiEndpoint = "https://syafi-m.github.io/liburan-api/{$year}.json";
-        $apiEndpointMonth = "https://syafi-m.github.io/liburan-api/api/{$year}/{$month}.json";
-
-        $data = json_decode($client->get($apiEndpoint)->getBody(), true);
-        $dataMonth = json_decode($client->get($apiEndpointMonth)->getBody(), true);
+        $data = [];
+        if (!$mobile) {
+            $client = new HTTP();
+            $data = json_decode($client->get("https://syafi-m.github.io/liburan-api/{$year}.json")->getBody(), true);
+        }
 
         // Percent calculation
-        $countTelat = $telat->total();
-        $countAbsenLengkap = $absenTiga->count();
+        $summary = Absensi::where('user_id', $userId)->whereBetween('created_at', $bounds);
+        $point = $mobile ? collect() : (clone $baseQuery)->whereNotNull('point_id')->whereBetween('created_at', $bounds)->get();
+        $counts = $summary->selectRaw("COUNT(CASE WHEN keterangan = 'telat' THEN 1 END) AS late_count,
+            COUNT(CASE WHEN absensi_type_masuk IS NOT NULL AND absensi_type_pulang IS NOT NULL THEN 1 END) AS complete_count")->first();
+        $countTelat = (int) $counts->late_count;
+        $countAbsenLengkap = (int) $counts->complete_count;
 
         $persentaseHariMasuk = $hariEfektif ? 100 / $hariEfektif : 0;
         $persentaseKehadiran = ($countAbsenLengkap - $countTelat) * $persentaseHariMasuk;

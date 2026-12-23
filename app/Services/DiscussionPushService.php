@@ -45,7 +45,7 @@ class DiscussionPushService
                             'fid' => $device->installation_id,
                             'notification' => ['title' => $title, 'body' => $body],
                             'data' => $data,
-                            'android' => ['priority' => 'high'],
+                            'android' => $this->androidOptions($data),
                         ]],
                     );
                     if ($response->successful()) continue;
@@ -87,7 +87,7 @@ class DiscussionPushService
                             'fid' => $device->installation_id,
                             'notification' => ['title' => $title, 'body' => $body],
                             'data' => $data,
-                            'android' => ['priority' => 'high'],
+                            'android' => $this->androidOptions($data),
                         ]],
                     );
                     if ($response->successful()) continue;
@@ -104,6 +104,25 @@ class DiscussionPushService
         } catch (Throwable $error) {
             Log::warning('FCM release push setup failed', ['error' => $error->getMessage()]);
         }
+    }
+
+    private function androidOptions(array $data): array
+    {
+        // Timed attendance and proof reminders are delivered locally by Android.
+        $options = ['priority' => 'high'];
+        $notification = match ($data['type'] ?? null) {
+            'app_update' => ['kinerja_update_v1', 'custom_sound_update', 'kinerja_update'],
+            'work_order' => ['kinerja_order_v1', 'custom_sound_perintah_kerja', 'order_'.$data['work_order_id']],
+            'performance_discussion' => ['kinerja_discussion_v1', 'custom_sound_diskusi',
+                'discussion_'.$data['checkpoint_id'].'_'.$data['item_id']],
+            default => null,
+        };
+        if ($notification !== null) {
+            [$channel, $sound, $tag] = $notification;
+            $options['notification'] = ['channel_id' => $channel, 'sound' => $sound, 'tag' => $tag];
+        }
+
+        return $options;
     }
 
     private function accessToken(string $path): string
