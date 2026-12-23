@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Mobile;
 
+use App\Models\SlipGaji;
 use App\Services\MobileRejectedNotices;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -23,6 +24,7 @@ class EmployeeDashboard
     {
         $user = $data['user'];
         $contract = $data['kontrak'];
+        $slipPeriod = $data['showSlipNotification'] ? SlipGaji::recentPeriod($user, now('Asia/Jakarta')) : null;
         $internal = (int) $user->kerjasama_id === 1;
         $active = $data['absenP'] ?? null;
         $status = $active ? 'working' : ($data['hasRecentAbsensi'] ? 'finished' : 'absent');
@@ -36,7 +38,7 @@ class EmployeeDashboard
                 'closes_at' => $window[1]->toIso8601String(),
             ] : null,
             'attendance_status' => $status, 'leave_status' => $data['izin'] ? $data['statusMessage'] : null,
-            'show_slip_notice' => $data['showSlipNotification'], 'slip_period' => $data['slipNotificationPeriod'],
+            'show_slip_notice' => $slipPeriod !== null, 'slip_period' => $slipPeriod,
             'contract_status' => $contractStatus,
             'main' => $data['dashboardMenus']->map(self::menu(...))->values(),
             'extra' => $data['dashboardAddMenus']->map(self::menu(...))->values(),

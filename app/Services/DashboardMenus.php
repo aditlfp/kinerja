@@ -13,12 +13,13 @@ class DashboardMenus
         $jabatanCode = $jabatan?->code_jabatan;
         $jabatanId = $user->jabatan_id;
         $isDireksi = $jabatanId === 24;
-        $isSPVW = $jabatanCode === 'SPV-W';
+        $marketing = MarketingAccess::allows($user);
+        $isSPVW = !$marketing && $jabatanCode === 'SPV-W';
         $isManajemen = $user->kerjasama_id === 1;
         $isAdmin = $user->role_id === 2;
-        $isSPV = in_array($jabatanId, [4, 14, 3], true);
-        $isCoCs = $jabatanCode === 'CO-CS';
-        $isCoScr = $jabatanCode === 'CO-SCR';
+        $isSPV = $marketing || in_array($jabatanId, [14, 3], true);
+        $isCoCs = !$marketing && $jabatanCode === 'CO-CS';
+        $isCoScr = !$marketing && $jabatanCode === 'CO-SCR';
         $isLeader = $jabatanCode === 'LEADER';
         $isMitra = $jabatanCode === 'MITRA';
         $kerjasamaId = $user->kerjasama_id;
@@ -28,7 +29,7 @@ class DashboardMenus
         $bisaLihatMenuManajemen = $isSPV;
         $bisaLihatMenuSlip = in_array($user->id, [7, 10, 5], true);
 
-        $bisaLihatRekap = in_array($jabatanCode, ['CO-CS', 'CO-SCR', 'SPV-W'], true) && $user->id != 7;
+        $bisaLihatRekap = !$marketing && in_array($jabatanCode, ['CO-CS', 'CO-SCR', 'SPV-W'], true) && $user->id != 7;
         $rekapRoute = $isSPVW ? 'spvw.rekap.index' : 'index.rekap.data.leader';
         $absensiRoute = match ($jabatanCode) {
             'CO-CS' => 'absensi-karyawan-co-cs.index',

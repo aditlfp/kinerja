@@ -5,6 +5,7 @@ use App\Http\Controllers\Mobile\LeaderCsRekapController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('leader-cs')->controller(LeaderCsController::class)->group(function () {
+    Route::get('reports', 'reports');
     Route::get('employees', 'employees');
     Route::get('attendance', 'attendance');
     Route::get('attendance/{attendance}/route', 'attendanceRoute')->whereNumber('attendance');
@@ -34,5 +35,6 @@ Route::prefix('leader-cs/recap')->controller(LeaderCsRekapController::class)->gr
     Route::post('{type}/{id}', 'save')->whereNumber('id')->middleware('throttle:20,1');
     Route::delete('{type}/{id}', 'delete')->whereNumber('id');
     Route::post('{type}/submit-all', 'submitAll')->middleware('throttle:20,1');
+    Route::post('{type}/{id}/decision', 'decision')->whereNumber('id')->middleware('throttle:20,1');
     Route::post('{type}/{id}/submit', 'submit')->whereNumber('id')->middleware('throttle:20,1');
 });

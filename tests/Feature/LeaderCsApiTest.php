@@ -157,6 +157,46 @@ class LeaderCsApiTest extends TestCase
         return $request;
     }
 
+    public function test_marketing_by_position_or_division_uses_separate_hr_and_security_scopes(): void
+    {
+        DB::table('divisis')->insert(['id' => 3, 'jabatan_id' => 4, 'name' => 'MARKETING']);
+        DB::table('jabatans')->insert(['id' => 4, 'code_jabatan' => 'MRT']);
+        DB::table('users')->where('id', 1)->update(['jabatan_id' => 4, 'kerjasama_id' => 1]);
+        DB::table('users')->where('id', 2)->update(['devisi_id' => 3]);
+        DB::statement('CREATE TABLE laporans (id INTEGER PRIMARY KEY, user_id INTEGER, client_id INTEGER, created_at TEXT)');
+        DB::table('laporans')->insert(['user_id' => 3, 'client_id' => 4, 'created_at' => now()]);
+        $controller = new LeaderCsController;
+        foreach ([1, 2, 3, 4] as $id) {
+            DB::connection('mysql2')->table('slip_gajis')->insert(['user_id' => $id,
+                'karyawan' => "User $id", 'bulan_tahun' => '2026-11']);
+        }
+        foreach ([1, 2] as $id) {
+            $request = $this->request('GET', [], $id);
+            $this->assertSame([4], array_column($controller->employees($request)->getData(true)['items'], 'id'));
+            $this->assertCount(2, $controller->attendance($request)->getData(true)['items']);
+            $this->assertCount(1, $controller->reports($request)->getData(true)['items']);
+            $request->merge(['placement' => 4]);
+            $this->assertSame([22], array_column($controller->attendance($request)->getData(true)['items'], 'id'));
+            $request->merge(['month' => '2026-11']);
+            $this->assertCount(1, $controller->slips($request)->getData(true)['items']);
+            $this->assertCount(3, $controller->slips($this->request('GET', ['month' => '2026-11'], $id))->getData(true)['items']);
+        }
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        $controller->reports($this->request('GET', [], 3));
+    }
+
+    public function test_payslip_sound_requires_a_recent_published_slip_for_the_signed_in_employee(): void
+    {
+        $now = \Carbon\Carbon::parse('2026-12-02 10:00:00');
+        $employee = User::findOrFail(1);
+        $slips = DB::connection('mysql2')->table('slip_gajis');
+        $slips->insert(['user_id' => 2, 'karyawan' => 'Other', 'bulan_tahun' => '2026-11', 'created_at' => $now]);
+        $this->assertNull(\App\Models\SlipGaji::recentPeriod($employee, $now));
+        $slips->insert(['user_id' => 1, 'karyawan' => 'Owner', 'bulan_tahun' => '2026-11', 'created_at' => '2026-11-30 12:00:00']);
+        $this->assertSame('2026-11', \App\Models\SlipGaji::recentPeriod($employee, $now));
+        $this->assertNull(\App\Models\SlipGaji::recentPeriod($employee, $now->copy()->addMonth()));
+    }
+
     public function test_spvw_menu_scopes_and_leader_only_prayers(): void
     {
         DB::table('jabatans')->insert(['id' => 35, 'code_jabatan' => 'SPV-W']);

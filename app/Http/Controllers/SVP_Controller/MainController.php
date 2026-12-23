@@ -73,7 +73,7 @@ class MainController extends Controller
         $authJabatanId = Auth::user()->jabatan_id;
         $allowedJabatanIds = [9, 10, 12, 16, 19, 20, 21, 22, 23, 30, 31, 32, 34, 36, 37, 40, 41];
         $jabatan14Ids = [9, 10, 34, 40, 41];
-        $jabatan5 = [8, 11, 16, 17, 18, 21, 23, 30, 35, 36, 37];
+        $jabatan5 = \App\Services\MarketingAccess::DIRECTORY;
         $baseUser = User::with('divisi.jabatan')
             ->when($authCode != "MCS" && $authCode != "SPV" && $authCode != "MRT", fn($q) => $q->where('kerjasama_id', $kerjasama))
             ->when($authCode == "MCS", fn($q) => $q->whereHas('divisi', fn($d) => $d->whereIn('jabatan_id', $allowedJabatanIds)))

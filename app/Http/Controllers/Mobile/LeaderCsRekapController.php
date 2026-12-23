@@ -21,6 +21,7 @@ use App\Notifications\PersonOutSubmitted;
 use App\Services\ApprovalNotificationService;
 use App\Services\SpvwRecapAccess;
 use App\Services\MobileRecapScope;
+use App\Services\MarketingAccess;
 use Illuminate\Support\Facades\Notification;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,6 +41,7 @@ class LeaderCsRekapController extends Controller
     {
         $user = $request->user();
         abort_unless($user instanceof User && EmployeeMenu::eligible($user), 403);
+        abort_if(MarketingAccess::allows($user), 403);
         if (EmployeeMenu::leaderCs($user)) {
             return new MobileRecapScope($user);
         }
@@ -89,6 +91,11 @@ class LeaderCsRekapController extends Controller
         }
         if ($type === 'keterangan-lanjutan') {
             $query = KeteranganLanjutan::with('user:id,nama_lengkap');
+            if ($scope->reviewPlacement) {
+                return $query->whereHas('user', fn ($q) => $scope->staff($q)
+                    ->whereHas('jabatan', fn ($job) => $job->where('type_jabatan',
+                        \App\Models\Jabatan::whereKey(4)->select('type_jabatan'))));
+            }
             return $scope->supervisor
                 ? $query->where('created_by_user_id', $scope->user->id)
                 : $query->whereHas('user', fn ($q) => $q->where('kerjasama_id', $scope->user->kerjasama_id));
@@ -107,6 +114,12 @@ class LeaderCsRekapController extends Controller
 
     public function overview(Request $request)
     {
+        $user = $request->user();
+        if ($user instanceof User && MarketingAccess::allows($user)) {
+            $placement = $request->filled('client_id') ? $this->reviewScope($request)->reviewPlacement : null;
+            return response()->json(['review' => true, 'clients' => MarketingAccess::options($user, 'recap'),
+                'client_id' => $placement]);
+        }
         $scope = $this->scope($request, true);
         $data = $this->submissionWindow();
         if ($scope->supervisor) {
@@ -121,9 +134,35 @@ class LeaderCsRekapController extends Controller
         ]);
     }
 
+    private function reviewScope(Request $request): MobileRecapScope
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && MarketingAccess::allows($user), 403);
+        // The shared selector returns the placement key, not the underlying client key.
+        $input = $request->validate(['client_id' => 'required|integer|min:1']);
+        $placement = MarketingAccess::placements($user, 'recap')->findOrFail($input['client_id']);
+        return new MobileRecapScope($user, $placement->client_id, reviewPlacement: $placement->id);
+    }
+
+    public function decision(Request $request, string $type, int $id)
+    {
+        $scope = $this->reviewScope($request);
+        abort_if($this->type($type) === 'keterangan-lanjutan', 405);
+        $input = $request->validate(['status' => ['required', Rule::in(['Di Setujui', 'Di Tolak'])]]);
+        DB::transaction(function () use ($scope, $type, $id, $input) {
+            $row = $this->scoped($scope, $type)->whereKey($id)->where('status', 'Di Ajukan')
+                ->lockForUpdate()->first();
+            abort_unless($row, 409, 'Pengajuan tidak tersedia atau sudah diproses.');
+            // Use the model so personnel status changes follow the same hooks as web approval.
+            $row->update(['status' => $input['status']]);
+        });
+        return response()->json(['status' => $input['status']]);
+    }
+
     public function index(Request $request, string $type)
     {
-        $scope = $this->scope($request);
+        $scope = $request->user() instanceof User && MarketingAccess::allows($request->user())
+            ? $this->reviewScope($request) : $this->scope($request);
         $this->type($type);
         $input = $request->validate(['month' => 'nullable|date_format:Y-m', 'status' => 'nullable|string|max:30',
             'page' => 'nullable|integer|min:1']);
@@ -131,6 +170,9 @@ class LeaderCsRekapController extends Controller
         $query = $this->history($scope, $type, $month);
         if ($type !== 'keterangan-lanjutan' && !empty($input['status'])) $query->where('status', $input['status']);
         $page = $query->latest('id')->paginate(20);
+        if ($scope->reviewPlacement) {
+            return response()->json(['review' => true, 'items' => $page->items(), 'last_page' => $page->lastPage()]);
+        }
         $window = $this->submissionWindow();
         $bulk = null;
         $currentMonth = $window['current_month'];
@@ -150,6 +192,9 @@ class LeaderCsRekapController extends Controller
     private function history(MobileRecapScope $scope, string $type, ?string $month): Builder
     {
         $query = $this->scoped($scope, $type);
+        if ($scope->reviewPlacement && $type !== 'keterangan-lanjutan') {
+            $query->whereIn('status', ['Di Ajukan', 'Di Setujui', 'Di Tolak']);
+        }
         if ($month) {
             $date = Carbon::createFromFormat('!Y-m', $month);
             $column = match ($type) {

@@ -131,7 +131,7 @@ class SlipGajiController extends Controller
         } else if(Auth::user()->jabatan_id == '35') {
             $user = User::whereIn('jabatan_id', [8, 11, 16, 17, 18])->pluck('id');
         } else {
-            $user = User::where('kerjasama_id', '!=', 1)->orderBy('kerjasama_id', 'asc')->when($penempatan, function ($query, $penempatan) { return $query->where('kerjasama_id', $penempatan); })->whereNotIn('id', [289, 387])->pluck('id');
+            $user = User::where('kerjasama_id', '!=', 1)->orderBy('kerjasama_id', 'asc')->when($penempatan, function ($query, $penempatan) { return $query->where('kerjasama_id', $penempatan); })->whereNotIn('id', \App\Services\MarketingAccess::EXCLUDED_SLIPS)->pluck('id');
         }
         $slip = SlipGaji::with('user')->whereIn('user_id', $user)->where('bulan_tahun', $bulan ? $bulan : Carbon::now()->subMonth()->format('Y-m'))->get();
         // dd($slip[0]->user);

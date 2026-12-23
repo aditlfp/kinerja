@@ -14,6 +14,7 @@ use App\Models\Rating;
 use App\Models\SlipGaji;
 use App\Models\User;
 use App\Services\SpvwTeam;
+use App\Services\MarketingAccess;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -64,11 +65,40 @@ class LeaderCsController extends Controller
             ->whereHas('user.divisi.jabatan', fn ($q) => $q->whereIn('code_jabatan', self::CREW_CODES));
     }
 
+    private function reader(Request $request): User
+    {
+        $user = $request->user();
+        return $user instanceof User && MarketingAccess::allows($user) ? $user : $this->leader($request);
+    }
+
+    public function reports(Request $request)
+    {
+        $user = $request->user();
+        abort_unless($user instanceof User && MarketingAccess::allows($user), 403);
+        $input = $request->validate(['start' => 'nullable|date_format:Y-m-d',
+            'end' => 'nullable|date_format:Y-m-d|after_or_equal:start', 'page' => 'nullable|integer|min:1']);
+        $page = Laporan::with(['user:id,nama_lengkap', 'client:id,name'])
+            ->when($input['start'] ?? null, fn ($q, $date) => $q->where('created_at', '>=', $date))
+            ->when($input['end'] ?? null, fn ($q, $date) => $q->where('created_at', '<', Carbon::parse($date)->addDay()))
+            ->latest()->latest('id')->paginate(15);
+        return response()->json(['items' => $page->getCollection()->map(fn ($r) => [
+            'id' => $r->id, 'name' => $r->user?->nama_lengkap, 'placement' => $r->client?->name,
+            'date' => $r->created_at?->toDateString(), 'work' => $r->pekerjaan,
+            'notes' => $r->keterangan, 'score' => $r->nilai,
+            'images' => collect(range(1, 5))->map(fn ($i) => $r->{'image'.$i})->filter()
+                ->map(fn ($path) => asset('storage/'.$path))->values(),
+        ]), 'last_page' => $page->lastPage()]);
+    }
+
     public function employees(Request $request)
     {
-        $leader = $this->leader($request);
+        $leader = $this->reader($request);
+        $marketing = MarketingAccess::allows($leader);
         $input = $request->validate(['q' => 'nullable|string|max:80', 'page' => 'nullable|integer|min:1']);
-        $directory = $this->supervisor($leader) ? SpvwTeam::members($leader) : $this->crew($leader);
+        $directory = $marketing
+            ? User::whereHas('divisi', fn ($q) => $q->whereIn('jabatan_id', MarketingAccess::DIRECTORY))
+                ->whereNotIn('nama_lengkap', ['admin', 'user'])
+            : ($this->supervisor($leader) ? SpvwTeam::members($leader) : $this->crew($leader));
         $page = $directory
             ->select(['id', 'nama_lengkap', 'name', 'email', 'devisi_id', 'kerjasama_id'])
             ->with(['divisi:id,name,jabatan_id', 'divisi.jabatan:id,name_jabatan', 'kerjasama:id,client_id', 'kerjasama.client:id,name'])
@@ -86,18 +116,23 @@ class LeaderCsController extends Controller
 
     public function attendance(Request $request)
     {
-        $leader = $this->leader($request);
+        $leader = $this->reader($request);
+        $marketing = MarketingAccess::allows($leader);
         $input = $request->validate(['month' => 'nullable|date_format:Y-m',
             'page' => 'nullable|integer|min:1', 'user_id' => 'nullable|integer|min:1']);
         $month = Carbon::createFromFormat('!Y-m', $input['month'] ?? now()->format('Y-m'));
-        $query = $this->attendanceScope($leader)->with(['user:id,nama_lengkap', 'shift:id,shift_name'])
+        $placement = $request->validate(['placement' => 'nullable|integer|min:1'])['placement'] ?? null;
+        $query = ($marketing ? Absensi::whereHas('user') : $this->attendanceScope($leader))
+            ->when($marketing && $placement, fn ($q) => $q->where('kerjasama_id', $placement))
+            ->with(['user:id,nama_lengkap', 'shift:id,shift_name'])
             ->whereBetween('tanggal_absen', [$month->copy()->startOfMonth()->toDateString(),
                 $month->copy()->endOfMonth()->toDateString()]);
         if (isset($input['user_id'])) {
             $query->where('user_id', $input['user_id']);
         }
         $page = $query->latest('id')->paginate(31);
-        return response()->json(['items' => $page->getCollection()->map(fn (Absensi $row) => [
+        return response()->json(['placements' => $marketing ? MarketingAccess::options($leader, 'attendance') : null,
+            'items' => $page->getCollection()->map(fn (Absensi $row) => [
             'id' => $row->id, 'name' => $row->user?->nama_lengkap,
             'date' => substr((string) $row->tanggal_absen, 0, 10),
             'shift' => $row->shift?->shift_name, 'in' => $row->absensi_type_masuk,
@@ -348,17 +383,22 @@ class LeaderCsController extends Controller
 
     public function slips(Request $request)
     {
-        $leader = $this->leader($request);
+        $leader = $this->reader($request);
+        $marketing = MarketingAccess::allows($leader);
         $input = $request->validate(['month' => 'nullable|date_format:Y-m',
             'page' => 'nullable|integer|min:1']);
         $month = $input['month'] ?? now()->subMonth()->format('Y-m');
-        $ids = $this->supervisor($leader)
+        $placement = $request->validate(['placement' => 'nullable|integer|min:1'])['placement'] ?? null;
+        $ids = $marketing ? User::where('kerjasama_id', '!=', 1)->whereNotIn('id', MarketingAccess::EXCLUDED_SLIPS)
+            ->when($placement, fn ($q) => $q->where('kerjasama_id', $placement))
+            : ($this->supervisor($leader)
             ? SpvwTeam::members($leader)
-            : User::where('kerjasama_id', $leader->kerjasama_id)->whereIn('jabatan_id', [9, 10]);
+            : User::where('kerjasama_id', $leader->kerjasama_id)->whereIn('jabatan_id', [9, 10]));
         $ids = $ids->pluck('id');
         $page = SlipGaji::whereIn('user_id', $ids)
             ->where('bulan_tahun', $month)->orderBy('karyawan')->paginate(30);
-        return response()->json(['month' => $month,
+        return response()->json(['placements' => $marketing ? MarketingAccess::options($leader, 'slips') : null,
+            'month' => $month,
             'items' => $page->getCollection()->map(fn (SlipGaji $row) => [
                 'id' => $row->id, 'name' => $row->karyawan, 'month' => $row->bulan_tahun,
                 'base' => $row->gaji_pokok, 'overtime' => $row->gaji_lembur,

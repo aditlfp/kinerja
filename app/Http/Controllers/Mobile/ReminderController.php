@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Mobile;
 
 use App\Models\CheckPointReportSetting;
 use App\Models\User;
+use App\Models\SlipGaji;
 use App\Services\AttendanceWindows;
 use App\Services\CheckPointCalendarService;
 use App\Services\CheckPointReportWindow;
@@ -57,6 +58,7 @@ class ReminderController
             }
         }
         return response()->json([
+            'payslip' => SlipGaji::recentPeriod($user, $now),
             'user' => $user->id, 'shift' => $entry?->id, 'events' => $events,
             'retry_prayers' => $retry, 'expires' => $expiry->getTimestampMs(),
         ])->header('Cache-Control', 'no-store');

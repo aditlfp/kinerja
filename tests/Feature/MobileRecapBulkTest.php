@@ -25,6 +25,7 @@ class MobileRecapBulkTest extends TestCase
         ]]);
         DB::purge('mysql');
         Notification::fake();
+        DB::statement('CREATE TABLE divisis (id INTEGER PRIMARY KEY, jabatan_id INTEGER)');
         DB::statement('CREATE TABLE jabatans (id INTEGER PRIMARY KEY, code_jabatan TEXT, type_jabatan TEXT)');
         DB::statement('CREATE TABLE users (id INTEGER PRIMARY KEY, nama_lengkap TEXT, jabatan_id INTEGER, devisi_id INTEGER, kerjasama_id INTEGER, role_id INTEGER, status_id INTEGER, deleted_at TEXT)');
         DB::statement('CREATE TABLE rekap_due_date_settings (id INTEGER PRIMARY KEY, due_date TEXT, created_at TEXT)');
@@ -61,6 +62,35 @@ class MobileRecapBulkTest extends TestCase
         DB::statement("INSERT INTO users VALUES (4,'SPV-W',20,26,1,1,1,NULL),(5,'Outside',10,9,3,1,1,NULL),(6,'Admin',10,9,2,2,1,NULL)");
         DB::table('users')->where('id',1)->update(['jabatan_id'=>11]);
         $this->leader = User::findOrFail(4);
+    }
+
+    public function test_marketing_review_excludes_own_client_drafts_and_cleaning_service(): void
+    {
+        $this->supervisor();
+        DB::table('users')->where('id', 4)->update(['jabatan_id' => 4]);
+        $this->leader = User::findOrFail(4);
+        DB::table('users')->where('id', 2)->update(['jabatan_id' => 8]);
+        DB::table('overtimes')->where('id', 22)->update(['status' => 'Di Ajukan']);
+        foreach ([[31, 2, 'pending'], [32, 5, 'Di Ajukan'], [33, 1, 'Di Ajukan']] as [$id, $user, $status]) {
+            DB::table('overtimes')->insert(['id' => $id, 'user_id' => $user, 'status' => $status]);
+        }
+        $options = $this->controller->overview($this->input())->getData(true);
+        $this->assertTrue($options['review']);
+        $this->assertSame([2, 3, 4], array_column($options['clients'], 'id'));
+        $request = $this->input(['client_id' => 2, 'status' => 'Di Setujui']);
+        $rows = $this->controller->index($this->input(['client_id' => 2]), 'lembur')->getData(true);
+        $this->assertSame([22], array_column($rows['items'], 'id'));
+        $this->assertSame([], $this->controller->index($this->input(['client_id' => 3]), 'lembur')->getData(true)['items']);
+        $this->controller->decision($request, 'lembur', 22);
+        $this->assertSame('Di Setujui', DB::table('overtimes')->where('id', 22)->value('status'));
+        foreach ([22, 31, 32, 33] as $id) {
+            try {
+                $this->controller->decision($request, 'lembur', $id);
+                $this->fail('Unexpected decision');
+            } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+                $this->assertSame(409, $e->getStatusCode());
+            }
+        }
     }
 
     public function test_spvw_token_can_create_and_edit_only_for_selected_client(): void
