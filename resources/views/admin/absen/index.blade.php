@@ -364,7 +364,7 @@
                     const normalizedQuery = (query || '').trim().toLowerCase();
                     const options = select.find('option').filter(function() {
                         return this.value && $(this).text().toLowerCase().includes(normalizedQuery);
-                    }).slice(0, 20);
+                    });
 
                     results.html(options.length ? options.map(function() {
                         const option = $(this);
