@@ -501,13 +501,13 @@ class DashboardController extends Controller
         return;
     }
 
-    public function waktuSholat(Request $request)
+    public function waktuSholat(Request $request, ?Carbon $at = null)
     {
         $lat = $request->input('lat');
         $lon = $request->input('lng');
 
-        $user = Auth::user();
-        $now = Carbon::now();
+        $user = $request->user();
+        $now = $at?->copy()->setTimezone(config('app.timezone')) ?? Carbon::now();
         $absenQueryBase = Absensi::query()
             ->where('user_id', $user->id)
             ->whereNull('absensi_type_pulang')

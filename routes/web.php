@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AbsensiController;
 use App\Http\Controllers\Admin\HandlingAttendanceToExcelPage;
+use App\Http\Controllers\Admin\OfflineAttendanceReviewController;
 use App\Http\Controllers\Admin\Rekap\CuttingController as AdminRekapCuttingController;
 use App\Http\Controllers\Admin\Rekap\DashboardRekapController as AdminDashboardRekapController;
 use App\Http\Controllers\Admin\Rekap\FinishedTrainingController as AdminRekapFinishedTrainingController;
@@ -583,6 +584,11 @@ Route::middleware(['auth', 'admin', 'apdt'])->group(function () {
             Route::get('/', [AdminController::class, 'absen'])->name('admin.absen');
             Route::get('/users/search', [AdminController::class, 'searchAbsenUsers'])->name('admin.absen.users.search');
         });
+
+        Route::get('/attendance/offline-review', [OfflineAttendanceReviewController::class, 'index'])->name('admin.attendance.offline-review');
+        Route::get('/attendance/offline-review/{event}/photo', [OfflineAttendanceReviewController::class, 'photo'])->name('admin.attendance.offline-review.photo');
+        Route::post('/attendance/offline-review/{event}/approve', [OfflineAttendanceReviewController::class, 'approve'])->name('admin.attendance.offline-review.approve');
+        Route::post('/attendance/offline-review/{event}/reject', [OfflineAttendanceReviewController::class, 'reject'])->name('admin.attendance.offline-review.reject');
 
         Route::get('/attendance/update', [HandlingAttendanceToExcelPage::class, 'index'])->name('admin.attendance.report');
         Route::post('/attendance/update', [HandlingAttendanceToExcelPage::class, 'update'])->name('admin.attendance.update');
