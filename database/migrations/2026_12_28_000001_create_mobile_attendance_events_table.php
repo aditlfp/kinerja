@@ -24,7 +24,7 @@ return new class extends Migration
             $table->text('review_reason')->nullable();
             $table->unsignedBigInteger('reviewed_by')->nullable();
             $table->timestamp('reviewed_at')->nullable();
-            $table->timestamp('received_at');
+            $table->timestamp('received_at')->useCurrent();
             $table->timestamps();
 
             $table->unique(['user_id', 'client_event_id'], 'mobile_attendance_event_user_uuid_unique');
