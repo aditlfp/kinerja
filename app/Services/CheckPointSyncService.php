@@ -54,10 +54,7 @@ class CheckPointSyncService
                 'pekerjaan_cp_id' => $row['pekerjaan_cp_id'],
                 'input_manual' => $row['input_manual'],
                 'deskripsi' => $row['deskripsi'],
-                ...$row['execution'],
                 'tanggal' => $row['tanggal'],
-                'latitude' => $item->latitude ?? $row['latitude'],
-                'longtitude' => $item->longtitude ?? $row['longtitude'],
                 'approve_status' => $row['approve_status'],
                 'urutan' => $urutan,
             ]);
@@ -67,6 +64,7 @@ class CheckPointSyncService
             // the submitted value — an existing row keeps the note it has.
             // Copying it from the request used to erase the feedback on save.
             if (! $item->exists) {
+                $item->fill($row['execution']);
                 $item->note = $row['note'];
             }
 
@@ -111,10 +109,7 @@ class CheckPointSyncService
                 'pekerjaan_cp_id' => $row['pekerjaan_cp_id'],
                 'input_manual' => $row['input_manual'],
                 'deskripsi' => $row['deskripsi'],
-                ...$row['execution'],
                 'tanggal' => $row['tanggal'],
-                'latitude' => $item->latitude ?? $row['latitude'],
-                'longtitude' => $item->longtitude ?? $row['longtitude'],
                 'approve_status' => $row['approve_status'],
             ]);
             $item->save();
@@ -143,10 +138,8 @@ class CheckPointSyncService
                 'pekerjaan_cp_id' => $row['pekerjaan_cp_id'],
                 'input_manual' => $row['input_manual'],
                 'deskripsi' => $row['deskripsi'],
-                ...$row['execution'],
                 'tanggal' => $row['tanggal'],
-                'latitude' => $row['latitude'],
-                'longtitude' => $row['longtitude'],
+                ...$row['execution'],
                 'approve_status' => $row['approve_status'],
                 'note' => $row['note'],
                 'urutan' => $nextUrutan++,
@@ -207,8 +200,7 @@ class CheckPointSyncService
      *     input_manual: ?string,
      *     deskripsi: ?string,
      *     tanggal: ?string,
-     *     latitude: ?string,
-     *     longtitude: ?string,
+     *     execution: array,
      *     approve_status: string,
      *     note: ?string,
      *     keep_images: array<int, string>,
@@ -217,9 +209,9 @@ class CheckPointSyncService
      */
     private function normalise(Request $request, bool $keepIndexes = true, bool $jobFromKey = false): array
     {
-        $execution = $request->validate([
-            'execution_time' => 'sometimes|array', 'execution_time.*' => 'nullable|date_format:H:i',
-            'execution_place' => 'sometimes|array', 'execution_place.*' => 'nullable|string|max:200',
+        $request->validate([
+            'latitude' => 'nullable|numeric|between:-90,90',
+            'longtitude' => 'nullable|numeric|between:-180,180',
         ]);
         // Map stable row index => original_index value (the browser sends both
         // the array key and the value; the key is what groups the fields).
@@ -234,8 +226,7 @@ class CheckPointSyncService
         $newImages = (array) $request->file('img', []);
         $tokens = (array) $request->input('img_token', []);
 
-        $globalLatitude = $request->input('latitude');
-        $globalLongitude = $request->input('longtitude');
+        $execution = ExecutionStamp::capture($request->user(), $request->input('latitude'), $request->input('longtitude'));
 
         $rows = [];
 
@@ -290,16 +281,14 @@ class CheckPointSyncService
                 throw new \RuntimeException('Foto maksimal ' . self::MAX_IMAGES_PER_ITEM . ' per pekerjaan.');
             }
 
+            $id = $keepIndexes ? $this->intOrNull($request->input("item_id.{$sid}")) : null;
             $rows[] = [
-                'id' => $keepIndexes ? $this->intOrNull($request->input("item_id.{$sid}")) : null,
+                'id' => $id,
                 'pekerjaan_cp_id' => $pekerjaanId,
                 'input_manual' => $manual,
                 'deskripsi' => $description,
-                'execution' => array_map(fn ($values) => $values[$sid],
-                    array_filter($execution, fn ($values) => array_key_exists($sid, $values))),
+                'execution' => $execution,
                 'tanggal' => $this->stringOrNull($dates[$sid] ?? null),
-                'latitude' => $this->stringOrNull($globalLatitude),
-                'longtitude' => $this->stringOrNull($globalLongitude),
                 'approve_status' => $this->stringOrNull($statuses[$sid] ?? null) ?? 'proccess',
                 'note' => $this->stringOrNull($notes[$sid] ?? null),
                 'keep_images' => $keep,

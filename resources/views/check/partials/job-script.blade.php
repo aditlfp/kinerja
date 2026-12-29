@@ -1,10 +1,20 @@
 <script>
     $(function () {
-        if (navigator.geolocation) {
-            navigator.geolocation.getCurrentPosition(function (position) {
+        async function capturePosition() {
+            if (!jobs.find('[data-auto-execution]').length) return;
+            $('#latitude, #longtitude').val('');
+            if (!navigator.geolocation) return;
+            const position = await new Promise(resolve => {
+                const timer = setTimeout(() => resolve(null), 15000);
+                const finish = result => { clearTimeout(timer); resolve(result); };
+                navigator.geolocation.getCurrentPosition(finish, () => finish(null), {
+                    enableHighAccuracy: true, maximumAge: 0, timeout: 8000,
+                });
+            }).catch(() => null);
+            if (position && position.coords.accuracy <= 100) {
                 $('#latitude').val(position.coords.latitude);
                 $('#longtitude').val(position.coords.longitude);
-            });
+            }
         }
 
         const jobs = $('#jobs');
@@ -29,8 +39,6 @@
             row.find('.photo-input').attr('name', `img[${stableIndex}][]`);
             row.find('.existing-images').attr('name', `existing_img[${stableIndex}][]`);
             row.find('.existing-image').attr('name', `existing_img[${stableIndex}][]`);
-            row.find('.execution-time').attr('name', 'execution_time[' + stableIndex + ']');
-            row.find('.execution-place').attr('name', 'execution_place[' + stableIndex + ']');
             row.find('.deskripsi-input').attr('name', `deskripsi[${stableIndex}]`);
             row.find('.tanggal-input').attr('name', `tanggal[${stableIndex}]`);
             row.find('.approve-input').attr('name', `approve_status[${stableIndex}]`);
@@ -418,6 +426,7 @@
             });
             const totalBytes = uploads.reduce((total, upload) => total + upload.file.size, 0);
             if (totalBytes > 20 * 1024 * 1024) {
+                checkpointUploadInProgress = false;
                 leaving = false;
                 window.removeEventListener('beforeunload', warnLeaving);
                 modal.remove();
@@ -465,6 +474,7 @@
                 }
             };
             try {
+                const locationReady = capturePosition();
                 const totalChunks = uploads.reduce((sum, { file }) => sum + Math.ceil(file.size / chunkSize), 0);
                 let completedChunks = 0;
                 status.textContent = `Menyiapkan ${uploads.length} foto...`;
@@ -489,6 +499,9 @@
                     const token = (await (await uploadRequest('{{ route('checkpoint-upload.complete') }}', complete)).json()).token;
                     const hidden = document.createElement('input'); hidden.type = 'hidden'; hidden.name = `img_token[${rowIndex}][]`; hidden.value = token; form.appendChild(hidden);
                 }
+                status.textContent = 'Memeriksa lokasi GPS...';
+                button.text('Menyimpan pekerjaan...');
+                await locationReady;
                 form.querySelectorAll('input[type="file"]').forEach((input) => {
                     input.value = '';
                     input.disabled = true;

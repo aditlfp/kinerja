@@ -26,6 +26,15 @@ class WorkOrder extends Model
         return $this->belongsTo(User::class);
     }
 
+    public static function pendingFor(int $userId)
+    {
+        return static::where('user_id', $userId)
+            ->where('has_complete', false)
+            ->where('tanggal', '<=', today()->toDateString())
+            ->orderBy('tanggal')->orderBy('id')
+            ->get(['id', 'tanggal', 'deskripsi']);
+    }
+
     public function canComplete(): bool
     {
         return ! $this->has_complete && $this->tanggal && $this->tanggal->lte(today());

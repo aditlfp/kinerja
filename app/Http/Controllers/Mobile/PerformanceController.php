@@ -15,6 +15,7 @@ use App\Services\CheckPointCalendarService;
 use App\Services\CheckPointImageUploader;
 use App\Services\CheckPointReportWindow;
 use App\Services\CheckPointSyncService;
+use App\Services\ExecutionStamp;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +56,9 @@ class PerformanceController extends Controller
                 return $day;
             });
         return response()->json(['days' => $days, 'month' => $start->format('Y-m'),
+            'pending_orders' => ($query['history'] ?? false) ? [] : WorkOrder::pendingFor($user->id)
+                ->map(fn ($order) => ['order_id' => $order->id, 'date' => $order->tanggal->toDateString(),
+                    'description' => $order->deskripsi]),
             'today' => $today->toDateString(), 'locked' => $locked,
             'lockMessage' => $locked ? $this->window->lockMessage() : null]);
     }
@@ -171,7 +175,6 @@ class PerformanceController extends Controller
             'date' => 'required|date_format:Y-m-d', 'revision' => $id ? 'required|string' : 'nullable',
             'job_id' => ['nullable','integer',Rule::exists('pekerjaan_cps','id')->where('user_id',$user->id)],
             'name' => ($id ? 'required_without:job_id' : 'required_without_all:job_id,order_id').'|nullable|string|max:2000', 'description' => 'nullable|string|max:10000',
-            'execution_time' => 'nullable|date_format:H:i', 'execution_place' => 'nullable|string|max:200',
             'latitude' => 'nullable|numeric|between:-90,90','longitude' => 'nullable|numeric|between:-180,180',
             'people' => 'nullable|array','people.*' => 'distinct|integer', 'order_id' => 'nullable|integer',
             'remove_images' => 'nullable|array','remove_images.*' => 'integer|distinct',
@@ -229,9 +232,9 @@ class PerformanceController extends Controller
                     $item = $batch->items()->make(['tanggal'=>$data['date'],'urutan'=>0]);
                 }
                 $item->fill(['pekerjaan_cp_id'=>$data['job_id']??null, 'input_manual'=>empty($data['job_id']) ? $data['name'] : null,
-                    ...array_intersect_key($data, array_flip(['execution_time','execution_place'])),
+                    ...($item->exists ? [] : ExecutionStamp::capture($user, $data['latitude'] ?? null, $data['longitude'] ?? null)),
                     'deskripsi'=>$data['description']??null,'approve_status'=>'proccess',
-                    'latitude'=>$item->latitude??$data['latitude']??null,'longtitude'=>$item->longtitude??$data['longitude']??null])->save();
+                ])->save();
                 $order = (int)$item->images()->max('urutan');
                 foreach ($files as $file) {
                     $path = $this->uploader->store($file);
