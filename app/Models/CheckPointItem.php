@@ -69,7 +69,22 @@ class CheckPointItem extends Model
         return null;
     }
 
+    public function executionDetails(): array
+    {
+        $time = substr((string) $this->execution_time, 0, 5);
+        return [
+            'execution_time' => $time ?: null,
+            'execution_place' => $this->execution_place,
+            'execution_label' => ($this->tanggal?->locale('id')->translatedFormat('d M Y') ?? 'Tanggal tidak tercatat')
+                .($time ? " · $time WIB" : ' · Jam tidak tercatat'),
+            'reported_label' => $this->created_at?->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y, H:i').' WIB',
+            'map_url' => is_numeric($this->latitude) && is_numeric($this->longtitude)
+                ? "https://www.google.com/maps?q={$this->latitude},{$this->longtitude}" : null,
+        ];
+    }
+
     protected $fillable = [
+        'execution_time', 'execution_place',
         'check_point_id',
         'pekerjaan_cp_id',
         'input_manual',

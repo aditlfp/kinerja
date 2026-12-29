@@ -169,7 +169,8 @@ class AdminController extends Controller
                 ->get();
         });
 
-        return view('admin.check.index', compact('cex2', 'pcp', 'type', 'kerjasama', 'filter'));
+        $exportEmployees = User::orderBy('nama_lengkap')->get(['id','nama_lengkap']);
+        return view('admin.check.index', compact('exportEmployees', 'cex2', 'pcp', 'type', 'kerjasama', 'filter'));
     }
 
     public function lihatCheck(Request $request, $id)

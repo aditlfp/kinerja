@@ -7,7 +7,7 @@
         <div class="w-full max-w-5xl px-2 mx-auto space-y-4 sm:px-3 lg:px-4">
         <section class="mt-10 p-4 bg-white border border-gray-100 shadow-sm rounded-2xl sm:p-5">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div class="flex items-center gap-3">
+                <div class="flex min-w-0 items-center gap-3">
                     <span
                         class="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-sky-50 text-xl text-sky-600"><i
                             class="ri-user-line"></i></span>
@@ -20,7 +20,7 @@
                     </div>
                 </div>
                 <a href="{{ route('direksi.cp.index') }}"
-                    class="inline-flex h-10 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50"><i
+                    class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 hover:bg-gray-50"><i
                         class="mr-1.5 ri-arrow-left-line"></i> Kembali</a>
             </div>
         </section>
@@ -56,7 +56,7 @@
 
         <section class="relative overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm motion-safe:animate-[fadeSlide_.5s_cubic-bezier(.22,1,.36,1)_both] sm:p-5" data-performance-recap
             @if (! $recap['visible']) data-recap-locked @endif>
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div class="flex min-w-0 items-center gap-3">
                     <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-indigo-600 text-lg text-white">
                         <i class="ri-bar-chart-grouped-line"></i>
@@ -77,9 +77,12 @@
                         <p class="mt-0.5 text-xs text-slate-500">Ringkasan kinerja {{ $start->translatedFormat('F Y') }}.</p>
                     </div>
                 </div>
-                <span class="text-xs font-semibold text-slate-500 sm:pt-2 sm:text-right">
-                    {{ $start->translatedFormat('F Y') }}
-                </span>
+                <a href="{{ route('direksi.cp.export', ['employee' => $employee->id, 'month' => $start->format('Y-m')]) }}"
+                    aria-label="Ekspor rekap PDF {{ $employee->nama_lengkap }} bulan {{ $start->translatedFormat('F Y') }}"
+                    class="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-center text-sm font-semibold text-white transition-colors hover:bg-indigo-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600 active:bg-indigo-800 sm:w-auto">
+                    <i class="ri-download-2-line text-lg leading-none" aria-hidden="true"></i>
+                    Ekspor Rekap PDF
+                </a>
             </div>
 
             @if ($recap['visible'])

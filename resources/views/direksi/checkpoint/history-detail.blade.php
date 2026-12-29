@@ -83,6 +83,7 @@
                         </p>
                         <p class="mt-1 whitespace-pre-line text-sm text-slate-600">
                             {{ $item->deskripsi ?: 'Tidak ada deskripsi.' }}</p>
+                        @include('check.partials.execution-detail')
 
                         {{-- The verdict note is rendered by the thread partial's
                          "Catatan Evaluasi" banner now. --}}
@@ -93,9 +94,6 @@
 
                         <div
                             class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                            <p class="text-xs text-slate-400">
-                                {{ $item->tanggal?->format('Y-m-d') ?? optional($checkpoint->created_at)->format('Y-m-d') }}
-                            </p>
                             <div class="flex items-center gap-2 w-full">
                                 <x-checkpoint-status-badge :status="$status" size="md" />
                                 @if ($status != 'accept' && !$isMcs)

@@ -127,7 +127,7 @@ class PerformanceController extends Controller
             $owned = (int) $item->checkPoint->user_id === (int) $user->id;
             return [
                 'id' => $item->id, 'name' => $item->pekerjaanCp?->name ?? $item->input_manual ?? 'Pekerjaan',
-                'job_id' => $item->pekerjaan_cp_id, 'description' => $item->deskripsi, 'status' => $item->approve_status,
+                ...$item->executionDetails(), 'job_id' => $item->pekerjaan_cp_id, 'description' => $item->deskripsi, 'status' => $item->approve_status,
                 'note' => $item->note, 'owned' => $owned, 'shared' => $item->checkPoint->participants_count > 0,
                 'editable' => $owned && ! $item->isApproved() && (! $locked || $item->hasEvaluationNote()),
                 'deletable' => $owned && ! $item->isApproved() && ! $locked,
@@ -171,6 +171,7 @@ class PerformanceController extends Controller
             'date' => 'required|date_format:Y-m-d', 'revision' => $id ? 'required|string' : 'nullable',
             'job_id' => ['nullable','integer',Rule::exists('pekerjaan_cps','id')->where('user_id',$user->id)],
             'name' => ($id ? 'required_without:job_id' : 'required_without_all:job_id,order_id').'|nullable|string|max:2000', 'description' => 'nullable|string|max:10000',
+            'execution_time' => 'nullable|date_format:H:i', 'execution_place' => 'nullable|string|max:200',
             'latitude' => 'nullable|numeric|between:-90,90','longitude' => 'nullable|numeric|between:-180,180',
             'people' => 'nullable|array','people.*' => 'distinct|integer', 'order_id' => 'nullable|integer',
             'remove_images' => 'nullable|array','remove_images.*' => 'integer|distinct',
@@ -228,8 +229,9 @@ class PerformanceController extends Controller
                     $item = $batch->items()->make(['tanggal'=>$data['date'],'urutan'=>0]);
                 }
                 $item->fill(['pekerjaan_cp_id'=>$data['job_id']??null, 'input_manual'=>empty($data['job_id']) ? $data['name'] : null,
+                    ...array_intersect_key($data, array_flip(['execution_time','execution_place'])),
                     'deskripsi'=>$data['description']??null,'approve_status'=>'proccess',
-                    'latitude'=>$data['latitude']??$item->latitude,'longtitude'=>$data['longitude']??$item->longtitude])->save();
+                    'latitude'=>$item->latitude??$data['latitude']??null,'longtitude'=>$item->longtitude??$data['longitude']??null])->save();
                 $order = (int)$item->images()->max('urutan');
                 foreach ($files as $file) {
                     $path = $this->uploader->store($file);

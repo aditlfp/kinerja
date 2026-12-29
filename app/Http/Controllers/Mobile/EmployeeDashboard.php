@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Mobile;
 
+use App\Services\WorkOrderInbox;
 use App\Models\SlipGaji;
 use App\Services\MobileRejectedNotices;
 use Illuminate\Http\Request;
@@ -47,11 +48,11 @@ class EmployeeDashboard
             'missing_dates' => $data['missingCheckpointDates']->values(),
             'rejected' => app(MobileRejectedNotices::class)->visible($data['rejectedCheckpoints'], $user->id),
             'news' => $data['hitungNews']->map(fn ($item) => ['id' => $item->id, 'image' => asset('storage/images/'.$item->image)])->values(),
-            'notifications' => $internal ? $user->notifications()->latest()->limit(30)->get()->map(fn ($n) => [
+            'notifications' => WorkOrderInbox::feed($user, $internal ? 30 : 0)->map(fn ($n) => [
                 'id' => $n->id, 'title' => $n->data['title'] ?? 'Notifikasi', 'message' => $n->data['message'] ?? '',
-                'read' => $n->read_at !== null, 'checkpoint_id' => $n->data['check_point_id'] ?? null,
+                'pending_evidence' => (bool) $n->pending_evidence, 'read' => !$n->pending_evidence && $n->read_at !== null, 'checkpoint_id' => $n->data['check_point_id'] ?? null,
                 'work_order_id' => $n->data['work_order_id'] ?? null,
-            ]) : [],
+            ]),
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -74,19 +75,26 @@ class EmployeeDashboard
             return response()->json(['read' => false, 'missing' => true]);
         }
 
+        if (WorkOrderInbox::protected($request->user(), $notification)) {
+            return response()->json(['read' => false, 'pending_evidence' => true]);
+        }
         $notification->markAsRead();
         return response()->json(['read' => true]);
     }
 
     public function readAll(Request $request)
     {
-        $this->owner($request)->unreadNotifications()->update(['read_at' => now()]);
-        return response()->json(['read' => true]);
+        $remaining = WorkOrderInbox::readAll($this->owner($request));
+        return response()->json(['read' => !$remaining, 'remaining' => $remaining]);
     }
 
     public function dismiss(Request $request, string $id)
     {
-        $deleted = $this->owner($request)->notifications()->whereKey($id)->delete() > 0;
+        $notice = $this->owner($request)->notifications()->whereKey($id)->first();
+        if ($notice && WorkOrderInbox::protected($request->user(), $notice)) {
+            return response()->json(['deleted' => false, 'pending_evidence' => true]);
+        }
+        $deleted = $notice?->delete() ?? false;
         return response()->json(['deleted' => $deleted, 'missing' => ! $deleted]);
     }
 }

@@ -122,6 +122,7 @@
     </div>
     <div class="photo-names mt-2 text-xs text-slate-500"></div>
     <p class="photo-limit mt-1 hidden text-xs font-semibold text-rose-600"></p>
+    @include('check.partials.execution-input')
     <label class="label mt-4 py-0"><span class="label-text font-semibold">Deskripsi pekerjaan</span></label>
     <textarea class="deskripsi-input textarea textarea-bordered mt-2 w-full" name="deskripsi[]" rows="3"
         placeholder="Jelaskan pekerjaan yang dilakukan"></textarea>

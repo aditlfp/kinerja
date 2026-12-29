@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\WorkOrderInbox;
 use App\Models\CheckPoint;
 use App\Models\Checklist;
 use App\Models\WorkOrder;
@@ -21,8 +22,8 @@ class NotificationWorkOrderController extends Controller
             403
         );
 
-        // Tandai sudah dibaca
-        $notification->markAsRead();
+        $pending = WorkOrderInbox::protected($request->user(), $notification);
+        if (!$pending) $notification->markAsRead();
 
         // Conversation pings carry the checkpoint they belong to.
         if ($checkPointId = $notification->data['check_point_id'] ?? null) {
@@ -33,15 +34,15 @@ class NotificationWorkOrderController extends Controller
 
         $workOrder = WorkOrder::findOrFail($workOrderId);
 
-        $workOrder->update(["has_read" => 1]);
+        if (!$pending) $workOrder->update(["has_read" => 1]);
 
         // $data = $notification->data;
-        if ($workOrder->has_complete != 1) {
+        if ($pending || !$workOrder->has_complete) {
             return redirect()->route('checkpoint-user.create', [
                 'work_order' => $workOrder->id,
             ]);
         } else {
-            $id = CheckPoint::where('work_order_id', $workOrder->id)->first();
+            $id = CheckPoint::where('work_order_id', $workOrder->id)->where('type_check', 'dikerjakan')->has('items')->firstOrFail();
             return redirect()->route('checkpoint-user.edit', [
                 'checkpoint_user' => $id,
                 'tanggal' => $workOrder->tanggal
