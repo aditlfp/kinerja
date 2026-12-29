@@ -34,11 +34,11 @@
                 <table class="w-full min-w-[760px] divide-y divide-gray-100" id="searchTable">
                     <thead class="text-xs font-semibold tracking-wide text-left text-gray-600 uppercase bg-gray-50">
                         <tr>
-                            <th class="px-4 py-3 sm:px-5">#</th>
-                            <th class="px-4 py-3 sm:px-5">Client</th>
+                            <th class="px-4 py-3 sm:px-5">No</th>
+                            <th class="px-4 py-3 sm:px-5">Nama Mitra</th>
                             <th class="px-4 py-3 sm:px-5">Value</th>
-                            <th class="px-4 py-3 sm:px-5">Expired</th>
-                            <th class="hidden px-4 py-3 md:table-cell sm:px-5">Approved 1</th>
+                            <th class="px-4 py-3 sm:px-5">Masa Berakhir Kontrak</th>
+                            <th class="hidden px-4 py-3 md:table-cell sm:px-5">Jumlah Tenaga</th>
                             <th class="px-4 py-3 text-right sm:px-5">Aksi</th>
                         </tr>
                     </thead>
@@ -57,11 +57,15 @@
                                 <td class="px-4 py-3 text-gray-500 sm:px-5">{{ $no++ }}</td>
                                 <td class="px-4 py-3 sm:px-5">
                                     <p class="font-semibold text-gray-800">{{ mb_convert_case(mb_strtolower($i->client->name ?? '-', 'UTF-8'), MB_CASE_TITLE, 'UTF-8') }}</p>
-                                    <p class="text-xs text-gray-500 md:hidden">{{ $i->approve1 }}</p>
+                                    <div class="mt-1.5 md:hidden">
+                                        @include('admin.kerjasama.capacity-badges', ['agreement' => $i])
+                                    </div>
                                 </td>
                                 <td class="px-4 py-3 font-medium text-gray-800 sm:px-5">{{ toRupiah($i->value) }}</td>
                                 <td class="px-4 py-3 sm:px-5">{{ $expired->format('d') }} {{ $bulan[(int) $expired->format('n')] }} {{ $expired->format('Y') }}</td>
-                                <td class="hidden px-4 py-3 md:table-cell sm:px-5">{{ $i->approve1 }}</td>
+                                <td class="hidden px-4 py-3 sm:px-5 md:table-cell">
+                                    @include('admin.kerjasama.capacity-badges', ['agreement' => $i])
+                                </td>
                                 <td class="px-4 py-3 sm:px-5">
                                     <div class="flex justify-end gap-2">
                                         <a

@@ -6,6 +6,7 @@ use App\Http\Requests\JabatanRequest;
 use App\Models\Divisi;
 use App\Models\Jabatan;
 use App\Models\Kerjasama;
+use App\Services\KerjasamaStaffCapacity;
 use Illuminate\Http\Request;
 
 class JabatanController extends Controller
@@ -55,8 +56,9 @@ class JabatanController extends Controller
         return view('admin.jabatan.edit', compact('jabatan', 'divisi'));
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, $id, KerjasamaStaffCapacity $capacity)
     {
+        $request->validate(['code_jabatan' => ['required', 'string', 'max:255']]);
         $jabatan = [
             'divisi_id' => $request->divisi_id,
             'code_jabatan' => $request->code_jabatan,
@@ -65,16 +67,22 @@ class JabatanController extends Controller
             'kerjasama_id' => $request->input('kerjasama_id')
         ];
 
-        $dataJabatan = Jabatan::findOrFail($id);
-        $dataJabatan->update($jabatan);
+        $capacity->synchronized((new Jabatan())->getConnection(), function () use ($id, $jabatan, $capacity): void {
+            $dataJabatan = Jabatan::lockForUpdate()->findOrFail($id);
+            $capacity->assertPositionCanChange($dataJabatan, $jabatan['code_jabatan']);
+            $dataJabatan->update($jabatan);
+        });
         toastSuccess('Jabatan Berhasil Di Update');
         return to_route('admin.jabatan.index');
     }
 
-    public function destroy($id)
+    public function destroy($id, KerjasamaStaffCapacity $capacity)
     {
-        $jabatan = Jabatan::findOrFail($id);
-        $jabatan->delete();
+        $capacity->synchronized((new Jabatan())->getConnection(), function () use ($id, $capacity): void {
+            $jabatan = Jabatan::lockForUpdate()->findOrFail($id);
+            $capacity->assertPositionCanChange($jabatan, null);
+            $jabatan->delete();
+        });
         toastWarning('Data Jabatan Dihapus');
         return redirect()->back();
     }

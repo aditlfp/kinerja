@@ -17,14 +17,15 @@
         <form action="{{ route('admin.kerjasama.store') }}" method="POST" class="space-y-4">
             @method('POST')
             @csrf
+            <x-input-error :messages="$errors->get('kerjasama_id')" />
             <section class="rounded-2xl border border-gray-100 bg-white p-4 shadow-xs sm:p-5">
                 <div class="grid gap-4 md:grid-cols-2">
                     <div class="md:col-span-2">
                         <label for="client_id" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-600">Client</label>
                         <select name="client_id" id="client_id" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden">
-                            <option selected disabled>-- Select Client --</option>
+                            <option @selected(!old('client_id')) disabled>-- Select Client --</option>
                             @foreach ($client as $i)
-                                <option value="{{ $i->id }}">{{ $i->name }}</option>
+                                <option value="{{ $i->id }}" @selected(old('client_id') == $i->id)>{{ $i->name }}</option>
                             @endforeach
                         </select>
                         <x-input-error class="mt-2" :messages="$errors->get('client_id')" />
@@ -32,29 +33,34 @@
 
                     <div>
                         <label for="value" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-600">Value</label>
-                        <input type="text" name="value" id="value" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
+                        <input type="text" name="value" id="value" value="{{ old('value') }}" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
                         <x-input-error class="mt-2" :messages="$errors->get('value')" />
                     </div>
 
                     <div>
                         <label for="experied" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-600">Expired Date</label>
-                        <input type="date" name="experied" id="experied" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
+                        <input type="date" name="experied" id="experied" value="{{ old('experied') }}" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
                         <x-input-error class="mt-2" :messages="$errors->get('experied')" />
                     </div>
 
                     <div>
                         <label for="approve1" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-600">Approve 1</label>
-                        <input type="text" name="approve1" id="approve1" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
+                        <input type="text" name="approve1" id="approve1" value="{{ old('approve1') }}" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
+                        <x-input-error class="mt-2" :messages="$errors->get('approve1')" />
                     </div>
                     <div>
                         <label for="approve2" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-600">Approve 2</label>
-                        <input type="text" name="approve2" id="approve2" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
+                        <input type="text" name="approve2" id="approve2" value="{{ old('approve2') }}" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
+                        <x-input-error class="mt-2" :messages="$errors->get('approve2')" />
                     </div>
                     <div class="md:col-span-2">
                         <label for="approve3" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-600">Approve 3</label>
-                        <input type="text" name="approve3" id="approve3" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
+                        <input type="text" name="approve3" id="approve3" value="{{ old('approve3') }}" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 focus:border-blue-300 focus:bg-white focus:outline-hidden" />
+                        <x-input-error class="mt-2" :messages="$errors->get('approve3')" />
                     </div>
                 </div>
+
+                @include('admin.kerjasama.staff-capacities', ['agreement' => null])
 
                 <div class="mt-5 flex justify-end gap-2">
                     <a href="{{ route('admin.kerjasama.index') }}" class="inline-flex h-10 items-center rounded-xl border border-gray-200 bg-white px-4 text-sm font-semibold text-gray-700 transition hover:bg-gray-50">Batal</a>

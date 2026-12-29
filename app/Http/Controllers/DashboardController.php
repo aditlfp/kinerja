@@ -175,8 +175,9 @@ class DashboardController extends Controller
                 });
             });
 
+        $recapReminder = \App\Services\WeekendRecapReminder::forUser($user);
         if ($mobile) {
-            $data = compact('absenP', 'hasRecentAbsensi', 'user', 'izin', 'hitungNews', 'statusMessage',
+            $data = compact('recapReminder', 'absenP', 'hasRecentAbsensi', 'user', 'izin', 'hitungNews', 'statusMessage',
                 'kontrak', 'missingCheckpointDates', 'rejectedCheckpoints', 'showSlipNotification', 'slipNotificationPeriod');
             return \App\Http\Controllers\Mobile\EmployeeDashboard::response(
                 $data + app(\App\Services\DashboardMenus::class)->forUser($user, $kontrak)
@@ -205,6 +206,7 @@ class DashboardController extends Controller
             return view('mitra_view.index', ['mitra' => $this->mitraDashboardData($user)]);
         } else {
             $data = compact('absenP', 'hasRecentAbsensi', 'user', 'izin', 'hitungNews', 'cekAbsen', 'cex', 'cex2', 'totcex', 'lokasiMitra', 'warn', 'luweh1Dino', 'shouldTrackPulang', 'statusClass', 'statusMessage', 'kontrak', 'missingCheckpointDates', 'rejectedCheckpoints', 'pendingDireksiCheckpoints', 'direksiRecapAvailable', 'hasUnreadInformation', 'showSlipNotification', 'slipNotificationPeriod' ) + app(\App\Services\DashboardMenus::class)->forUser($user, $kontrak);
+            $data['recapReminder'] = $recapReminder;
             $data['missingCheckpointEmployees'] = app(CheckPointCalendarService::class)->missingWeeklyEmployees($user, $now);
 
             return view('dashboard', $data);

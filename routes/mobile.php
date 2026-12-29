@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\DireksiMitraController;
+use App\Http\Controllers\Mobile\DireksiController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Mobile\EmployeeDashboard;
 use App\Http\Controllers\Mobile\SessionController;
@@ -21,6 +23,15 @@ Route::prefix('mobile/v1')->group(function () {
             ->middleware('throttle:30,1');
         Route::post('push-tokens', [PushTokenController::class, 'store'])->middleware('throttle:20,1');
         Route::delete('push-tokens', [PushTokenController::class, 'destroy']);
+        Route::get('direksi/mitra', DireksiMitraController::class)->name('mobile.direksi.mitra');
+        Route::prefix('direksi')->name('mobile.direksi.')->controller(DireksiController::class)->group(function () {
+            Route::get('{menu}', 'index')->name('index')->whereIn('menu', ['karyawan', 'absensi', 'izin', 'kontrak', 'kinerja', 'perintah-kinerja']);
+            Route::get('{menu}/{employee}', 'records')->name('records')->whereIn('menu', ['kinerja', 'perintah-kinerja'])->whereNumber('employee');
+            Route::post('orders', 'order')->name('order');
+            Route::post('score/{employee}', 'score')->name('score')->whereNumber('employee');
+            Route::post('review/{item}', 'review')->name('review')->whereNumber('item');
+            Route::post('contracts', 'contracts')->name('contracts');
+        });
         Route::get('dashboard', [DashboardController::class, 'index'])->name('mobile.employee.dashboard');
         Route::post('rejected/{itemId}/open', [EmployeeDashboard::class, 'openRejected'])->middleware(EmployeeMenu::class.':kinerja')->whereNumber('itemId');
         Route::post('notifications/read-all', [EmployeeDashboard::class, 'readAll']);

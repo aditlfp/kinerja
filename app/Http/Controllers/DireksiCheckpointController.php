@@ -24,6 +24,20 @@ use Illuminate\Validation\Rule;
 class DireksiCheckpointController extends Controller
 {
     public function __construct(private readonly CheckPointCalendarService $calendarService, private readonly PerformanceRecapService $recapService, private readonly NationalHolidayService $holidayService) {}
+    public function visibleUsersQuery()
+    {
+        return User::query()
+            ->select(['id', 'nama_lengkap', 'devisi_id', 'jabatan_id', 'kerjasama_id'])
+
+            ->with(['divisi:id,name', 'jabatan:id,name_jabatan', 'kerjasama:id,client_id'])
+            ->where(function ($query) {
+                $query->where('kerjasama_id', 1)->orWhereHas('divisi', function ($q) {
+                    $q->where('name', 'SPV-W');
+                });
+            })
+            ->where('name', '!=', 'admin');
+    }
+
     public function index(Request $request)
     {
         $now = $request->filled('month') ? Carbon::createFromFormat('Y-m', $request->month) : Carbon::now();
@@ -33,16 +47,7 @@ class DireksiCheckpointController extends Controller
         $start = $now->copy()->startOfMonth();
         $end = $now->copy()->endOfMonth();
 
-        $users = User::query()
-            ->select(['id', 'nama_lengkap', 'devisi_id', 'jabatan_id', 'kerjasama_id'])
-
-            ->with(['divisi:id,name', 'jabatan:id,name_jabatan', 'kerjasama:id,client_id'])
-            ->where(function ($query) {
-                $query->where('kerjasama_id', 1)->orWhereHas('divisi', function ($q) {
-                    $q->where('name', 'SPV-W');
-                });
-            })
-            ->where('name', '!=', 'admin')
+        $users = $this->visibleUsersQuery()
             ->when($filter, fn($query) => $query->where('kerjasama_id', $filter))
             ->when($search, fn($query) => $query->where('nama_lengkap', 'like', "%{$search}%"))
             ->orderBy('id')
@@ -80,7 +85,7 @@ class DireksiCheckpointController extends Controller
      * @param  Collection<int, int>  $userIds
      * @return Collection<int, int>
      */
-    private function pendingReviewCounts(Collection $userIds, Carbon $start, Carbon $end): Collection
+    public function pendingReviewCounts(Collection $userIds, Carbon $start, Carbon $end): Collection
     {
         if ($userIds->isEmpty()) {
             return collect();
@@ -175,6 +180,9 @@ class DireksiCheckpointController extends Controller
             ],
         );
 
+        if ($request->routeIs('mobile.direksi.*')) {
+            return response()->json(['ok' => true]);
+        }
         toastSuccess('Nilai akhir berhasil disimpan.');
 
         return redirect()->route('direksi.cp.calendar', [
@@ -265,7 +273,7 @@ class DireksiCheckpointController extends Controller
     public function updateApproval(Request $request, $id)
     {
         $data = $request->validate([
-            'index' => ['required', 'integer', 'min:0'],
+            'index' => [Rule::requiredIf(!$request->routeIs('mobile.direksi.review')), 'integer', 'min:0'],
             'status' => ['required', Rule::in(['accept', 'denied'])],
             // A quick reaction picked in the modal. Only the allow-listed keys
             // are accepted, so the stored note can never carry arbitrary text
@@ -274,7 +282,9 @@ class DireksiCheckpointController extends Controller
             'note' => ['nullable', 'string', 'max:1000', Rule::requiredIf(fn() => $request->status === 'denied')],
         ]);
         $checkpoint = CheckPoint::findOrFail($id);
-        $item = $checkpoint->items()->orderBy('urutan')->skip($data['index'])->first();
+        $item = $request->routeIs('mobile.direksi.review')
+            ? $checkpoint->items()->find($request->route('item'))
+            : $checkpoint->items()->orderBy('urutan')->skip($data['index'])->first();
         abort_unless($item, 422);
 
         $comment = trim((string) ($data['note'] ?? ''));
@@ -314,6 +324,9 @@ class DireksiCheckpointController extends Controller
         if ($workOrder != null) {
             $user->notify(new WorkOrderNotification(workOrderId: $workOrder, title: 'Status Pekerjaan Di Update', message: 'Pekerjaan sudah di update oleh Direksi.'));
         } //else masih pending notify
+        if ($request->routeIs('mobile.direksi.*')) {
+            return response()->json(['ok' => true]);
+        }
         return back()->with('success', 'Status approval berhasil diperbarui.');
     }
 

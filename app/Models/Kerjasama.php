@@ -18,6 +18,13 @@ class Kerjasama extends Model
         'approve1',
         'approve2',
         'approve3',
+        'cleaning_service_capacity',
+        'security_capacity',
+    ];
+
+    protected $casts = [
+        'cleaning_service_capacity' => 'integer',
+        'security_capacity' => 'integer',
     ];
 
     public function client()

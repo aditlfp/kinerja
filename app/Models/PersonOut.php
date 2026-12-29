@@ -2,9 +2,10 @@
 
 namespace App\Models;
 
+use App\Services\KerjasamaStaffCapacity;
+use Closure;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 
 class PersonOut extends Model
 {
@@ -25,56 +26,48 @@ class PersonOut extends Model
         'created_by_user_id',
     ];
 
-    protected static function booted()
+    public function save(array $options = []): bool
     {
+        if (!$this->exists || !$this->isDirty('status')) {
+            return parent::save($options);
+        }
 
-        static::updating(function ($personOut) {
-            DB::transaction(function () use ($personOut) {
+        $submitted = strcasecmp(trim((string) $this->status), 'Di Ajukan') === 0;
 
-                if (! $personOut->isDirty('status')) {
-                    return;
-                }
+        return $this->syncEmployee(fn () => parent::save($options), $submitted);
+    }
 
-                $user = User::withTrashed()
-                    ->where('id', $personOut->user_id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
+    public function delete()
+    {
+        return $this->syncEmployee(fn () => parent::delete(), false, deleting: true);
+    }
 
-                $isSubmitted = strcasecmp(trim((string) $personOut->status), 'Di Ajukan') === 0;
+    private function syncEmployee(Closure $write, bool $submitted, bool $deleting = false): ?bool
+    {
+        $capacity = app(KerjasamaStaffCapacity::class);
 
-                if ($isSubmitted) {
+        return $capacity->synchronized($this->getConnection(), function () use ($write, $submitted, $deleting, $capacity): ?bool {
+            $employee = User::withTrashed()->lockForUpdate();
+            $user = $deleting ? $employee->find($this->user_id) : $employee->findOrFail($this->user_id);
+            $restore = !$submitted && $user?->trashed();
+            if ($submitted && $user->trashed()) {
+                throw new \Exception('User already inactive');
+            }
+            if ($restore) {
+                $candidate = clone $user;
+                $candidate->setAttribute($candidate->getDeletedAtColumn(), null);
+                $capacity->assertSlotsFor([$candidate]);
+            }
 
-                    if ($user->trashed()) {
-                        throw new \Exception('User already inactive');
-                    }
+            // Write the offboarding record first: the legacy users table cannot roll back a change.
+            $result = $write();
+            if ($result && $submitted) {
+                $user->delete();
+            } elseif ($result && $restore) {
+                $user->restore();
+            }
 
-                    $user->delete(); // soft delete
-
-                } else {
-
-                    if ($user->trashed()) {
-                        $user->restore(); // restore kalau status berubah
-                    }
-                }
-            });
-        });
-
-
-        static::deleting(function ($personOut) {
-
-            DB::transaction(function () use ($personOut) {
-
-                // lock user including trashed
-                $user = User::withTrashed()
-                    ->where('id', $personOut->user_id)
-                    ->lockForUpdate()
-                    ->first();
-
-                // restore only if user is soft deleted
-                if ($user && $user->trashed()) {
-                    $user->restore();
-                }
-            });
+            return $result;
         });
     }
 

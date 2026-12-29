@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\DireksiMitraController;
 use App\Http\Controllers\AbsensiController;
 use App\Http\Controllers\Admin\HandlingAttendanceToExcelPage;
 use App\Http\Controllers\Admin\OfflineAttendanceReviewController;
@@ -259,6 +260,7 @@ Route::middleware(['auth', 'direksi'])->group(function () {
     Route::get('/direksi-absensi-izin', [IzinController::class, 'indexLead'])->name('direksi_izin');
     Route::get('/direksi-absensi', [LeaderController::class, 'indexAbsen'])->name('direksi_absensi');
     Route::get('/direksi-jadwal', [JadwalUserController::class, 'index'])->name('direksi_jadwal');
+    Route::get('/direksi-mitra', DireksiMitraController::class)->name('direksi.mitra');
     Route::get('/direksi-user', [LeaderController::class, 'indexUser'])->name('direksi_user');
     Route::get('/direksi-checkpoint', [DireksiCheckpointController::class, 'index'])->name('direksi.cp.index');
     Route::get('/direksi-work-order', [DireksiWorkOrderController::class, 'index'])->name('direksi.work-order.index');

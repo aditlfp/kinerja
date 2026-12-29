@@ -12,6 +12,7 @@ use App\Models\TempUser;
 use App\Models\Jabatan;
 use App\Notifications\OtpNotif;
 use App\Notifications\RegSukses;
+use App\Services\KerjasamaStaffCapacity;
 use App\Services\UserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use SadiqSalau\LaravelOtp\Facades\Otp;
 
 class UserController extends Controller
@@ -143,13 +146,19 @@ class UserController extends Controller
             'no_hp' => normalizePhone($request->no_hp)
         ];
 
-        if ($request->hasFile('image')) {
-            $user['image'] = UploadImageV2($request, 'image');
+        $uploadedImage = $request->hasFile('image') ? UploadImageV2($request, 'image') : null;
+        if ($uploadedImage !== null) {
+            $user['image'] = $uploadedImage;
         }
         try {
             User::create($user);
-        } catch (\Illuminate\Database\QueryException $e) {
-            // dd($e);
+        } catch (ValidationException|\Illuminate\Database\QueryException $e) {
+            if ($uploadedImage !== null) {
+                Storage::disk('public')->delete('images/'.$uploadedImage);
+            }
+            if ($e instanceof ValidationException) {
+                throw $e;
+            }
             toastError('Data Sudah Ada');
             return redirect()->back();
         }
@@ -183,12 +192,16 @@ class UserController extends Controller
      */
     public function update(Request $request, string $id)
     {
+        $assignment = $request->validate([
+            'kerjasama_id' => 'required|integer|exists:kerjasamas,id',
+            'jabatan_id' => 'required|integer|exists:jabatans,id',
+        ]);
         $user = [
-            'kerjasama_id' => $request->kerjasama_id,
+            'kerjasama_id' => (int) $assignment['kerjasama_id'],
             'name' => $request->name,
             'password' => Hash::make($request->password),
             'devisi_id' => $request->devisi_id,
-            'jabatan_id' => $request->jabatan_id,
+            'jabatan_id' => (int) $assignment['jabatan_id'],
             'email' => $request->email,
             'image' => $request->image,
             'nama_lengkap' => $request->nama_lengkap,
@@ -200,44 +213,66 @@ class UserController extends Controller
             unset($user['password']);
         }
 
-        if ($request->hasFile('image')) {
-            if ($request->oldimage) {
-                Storage::disk('public')->delete('images/' . $request->oldimage);
-            }
-
-            $user['image'] = UploadImageV2($request, 'image');
-        } else {
-            $user['image'] = $request->oldimage;
-        }
+        $employee = User::findOrFail($id);
+        $oldImage = $employee->image;
+        $uploadedImage = $request->hasFile('image') ? UploadImageV2($request, 'image') : null;
+        $user['image'] = $uploadedImage ?? $oldImage;
         try {
-            User::findOrFail($id)->update($user);
-        } catch (\Illuminate\Database\QueryException $e) {
-            // dd($e);
+            $employee->update($user);
+        } catch (ValidationException|\Illuminate\Database\QueryException $e) {
+            if ($uploadedImage !== null) {
+                Storage::disk('public')->delete('images/'.$uploadedImage);
+            }
+            if ($e instanceof ValidationException) {
+                throw $e;
+            }
             toastError($e);
             return redirect()->back();
         }
-
+        if ($uploadedImage !== null && $oldImage && $oldImage !== $uploadedImage) {
+            Storage::disk('public')->delete('images/'.$oldImage);
+        }
 
         toastSuccess('Data Berhasil diupdate');
         return to_route('admin.user.index');
         // return redirect()->back();
     }
 
-    public function massUpdate(Request $request)
+    public function massUpdate(Request $request, KerjasamaStaffCapacity $capacity)
     {
         $kerjasama = $request->input('kerjasama');
         $devisi = $request->input('devisi');
-        $field = $request->input('field');
+        $field = $request->validate(['field' => ['required', 'string', Rule::in([
+            ...KerjasamaStaffCapacity::MEMBERSHIP_FIELDS, 'devisi_id', 'role_id',
+            'name', 'nama_lengkap', 'email', 'no_hp', 'alamat', 'temp_ban',
+        ])]])['field'];
         $oldValue = $request->input('old_value');
         $newValue = $request->input('new_value');
+        $assignmentRule = match ($field) {
+            'kerjasama_id' => 'required|integer|exists:kerjasamas,id',
+            'jabatan_id' => 'required|integer|exists:jabatans,id',
+            'status_id' => 'nullable|integer|min:0',
+            default => null,
+        };
+        if ($assignmentRule !== null) {
+            $request->validate(['new_value' => $assignmentRule]);
+            $newValue = $newValue === null ? null : (int) $newValue;
+        }
 
-        // dd($request->all());
+        $users = User::where($field, $oldValue)->where('devisi_id', $devisi)
+            ->when($kerjasama, fn ($query) => $query->where('kerjasama_id', $kerjasama));
 
-        // Perform the mass update
-        if ($kerjasama) {
-            User::where($field, $oldValue)->where('devisi_id', $devisi)->where('kerjasama_id', $kerjasama)->update([$field => $newValue]);
+        if (in_array($field, KerjasamaStaffCapacity::MEMBERSHIP_FIELDS, true)) {
+            $capacity->synchronized($users->getModel()->getConnection(), function () use ($users, $field, $newValue, $capacity): void {
+                $employees = (clone $users)->orderBy('id')->lockForUpdate()->get();
+                foreach ($employees as $employee) {
+                    $employee->setAttribute($field, $newValue);
+                }
+                $capacity->assertSlotsFor($employees);
+                $users->whereKey($employees->modelKeys())->update([$field => $newValue]);
+            });
         } else {
-            User::where($field, $oldValue)->where('devisi_id', $devisi)->update([$field => $newValue]);
+            $users->update([$field => $newValue]);
         }
 
         toastSuccess('Data ' . $field . ' Berhasil diupdate');

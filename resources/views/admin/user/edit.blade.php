@@ -55,13 +55,15 @@
 			</div>
 			<!-- client -->
 			<div class="mt-4">
-				<x-input-label for="client" :value="__('Client')" />
-				<select name="kerjasama_id" id="kerjasama_id" class="w-full mt-1 select select-bordered">
+				<x-input-label for="kerjasama_id" :value="__('Client')" />
+				<select name="kerjasama_id" id="kerjasama_id" class="w-full mt-1 select select-bordered"
+					@if ($errors->has('kerjasama_id')) aria-invalid="true" aria-describedby="kerjasama-id-error" @endif>
 					<option disabled>~ Pilih Client ~</option>
 					@foreach ($kerjasama as $i)
-						<option name="kerjasama_id" {{ $dataUser->kerjasama_id == $i->id ? 'selected' : '' }}  value="{{ $i->id }}" class="py-2">{{ $i?->client?->name }}</option>
+						<option @selected(old('kerjasama_id', $dataUser->kerjasama_id) == $i->id) value="{{ $i->id }}" class="py-2">{{ $i?->client?->name }}</option>
 					@endforeach
 				</select>
+				<x-input-error id="kerjasama-id-error" :messages="$errors->get('kerjasama_id')" class="mt-2" />
 			</div>
 			<!-- client -->
 			<div class="mt-4">

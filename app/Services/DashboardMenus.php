@@ -7,12 +7,25 @@ use App\Models\User;
 
 class DashboardMenus
 {
+    public static function isRecapLead(User $user): bool
+    {
+        return (int) $user->id !== 7 && (int) $user->status_id !== 6
+            && in_array($user->jabatan?->code_jabatan, ['CO-CS', 'CO-SCR'], true)
+            && !MarketingAccess::allows($user);
+    }
+
+    public static function isDireksi(User $user): bool
+    {
+        return (int) $user->jabatan_id === 24 && (int) $user->status_id !== 6
+            && $user->divisi?->jabatan?->code_jabatan === 'DIREKSI';
+    }
+
     public function forUser(User $user, ?Kontrak $kontrak = null): array
     {
         $jabatan = $user->jabatan;
         $jabatanCode = $jabatan?->code_jabatan;
         $jabatanId = $user->jabatan_id;
-        $isDireksi = $jabatanId === 24;
+        $isDireksi = self::isDireksi($user);
         $marketing = MarketingAccess::allows($user);
         $isSPVW = !$marketing && $jabatanCode === 'SPV-W';
         $isManajemen = $user->kerjasama_id === 1;
@@ -29,7 +42,7 @@ class DashboardMenus
         $bisaLihatMenuManajemen = $isSPV;
         $bisaLihatMenuSlip = in_array($user->id, [7, 10, 5], true);
 
-        $bisaLihatRekap = !$marketing && in_array($jabatanCode, ['CO-CS', 'CO-SCR', 'SPV-W'], true) && $user->id != 7;
+        $bisaLihatRekap = self::isRecapLead($user) || ($isSPVW && (int) $user->id !== 7);
         $rekapRoute = $isSPVW ? 'spvw.rekap.index' : 'index.rekap.data.leader';
         $absensiRoute = match ($jabatanCode) {
             'CO-CS' => 'absensi-karyawan-co-cs.index',
@@ -66,6 +79,7 @@ class DashboardMenus
             ['key' => 'karyawan-direksi', 'label' => 'Karyawan', 'route' => 'direksi_user', 'icon' => 'ri-team-line', 'color' => 'blue', 'show' => $isDireksi],
             ['key' => 'absensi-direksi', 'label' => 'Absensi', 'route' => 'direksi_absensi', 'icon' => 'ri-calendar-line', 'color' => 'emerald', 'show' => $isDireksi],
             ['key' => 'izin-direksi', 'label' => 'Izin', 'route' => 'direksi_izin', 'icon' => 'ri-shield-user-line', 'color' => 'blue', 'show' => $isDireksi],
+            ['key' => 'mitra-direksi', 'label' => 'Mitra', 'route' => 'direksi.mitra', 'icon' => 'ri-building-4-line', 'color' => 'sky', 'show' => self::isDireksi($user)],
             ['key' => 'kontrak-direksi', 'label' => 'Kontrak', 'route' => 'direksi-cekKontrak', 'icon' => 'ri-file-add-line', 'color' => 'green', 'show' => $isDireksi],
             ['key' => 'data-rekap', 'label' => 'Data Rekap', 'route' => 'manajemen_rekap', 'icon' => 'ri-database-line', 'color' => 'purple', 'show' => $isSPV],
             ['key' => 'slip-gaji-karyawan', 'label' => 'Slip Gaji Karyawan', 'route' => 'slip-karyawan', 'icon' => 'ri-file-text-line', 'color' => 'sky', 'show' => $isSPV],

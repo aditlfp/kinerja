@@ -5,7 +5,10 @@ namespace App\Http\Controllers;
 use App\Http\Requests\KerjasamaRequest;
 use App\Models\Client;
 use App\Models\Kerjasama;
-use Illuminate\Http\Request;
+use App\Services\KerjasamaStaffCapacity;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Validation\ValidationException;
 
 class KerjasamaController extends Controller
 {
@@ -23,31 +26,9 @@ class KerjasamaController extends Controller
         return view('admin.kerjasama.create', compact('client', 'kerjasama'));
     }
 
-    public function store(KerjasamaRequest $request)
+    public function store(KerjasamaRequest $request, KerjasamaStaffCapacity $capacity)
     {
-
-        $kerjasama = new Kerjasama();
-        $kerjasama = [
-            'client_id' => $request->client_id,
-            'value' => $request->value,
-            'experied' => $request->experied,
-            'approve1' => $request->approve1,
-            'approve2' => $request->approve2,
-            'approve3' => $request->approve3,
-        ];
-
-        if ($kerjasama) {
-        try {
-            Kerjasama::create($kerjasama);
-        } catch(\Illuminate\Database\QueryException $e){
-           toastError('Data Sudah Ada');
-           return redirect()->back();
-        }
-            toastSuccess('Kerjasama Berhasil Dibuat');
-            return redirect()->back();
-        }
-            toastError('Some fields Error');
-            return view('admin.kerjasama.create');
+        return $this->saveAgreement($request, new Kerjasama(), $capacity);
     }
 
     public function show($id)
@@ -72,24 +53,30 @@ class KerjasamaController extends Controller
 
     }
 
-    public function update(Request $request, $id)
+    public function update(KerjasamaRequest $request, Kerjasama $kerjasama, KerjasamaStaffCapacity $capacity)
     {
-        $kerjasama = [
-            'client_id' => $request->client_id,
-            'value' => $request->value,
-            'experied' => $request->experied,
-            'approve1' => $request->approve1,
-            'approve2' => $request->approve2,
-            'approve3' => $request->approve3,
-        ];
+        return $this->saveAgreement($request, $kerjasama, $capacity);
+    }
+
+    private function saveAgreement(KerjasamaRequest $request, Kerjasama $agreement, KerjasamaStaffCapacity $capacity)
+    {
+        $editing = $agreement->exists;
+        $agreement->fill($request->validated());
+
         try {
-            Kerjasama::findOrFail($id)->update($kerjasama);
-        } catch(\Illuminate\Database\QueryException $e){
-           toastError('Data Sudah Ada');
-           return redirect()->back();
+            $capacity->synchronized($agreement->getConnection(), fn () => $agreement->save());
+        } catch (UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages(['client_id' => $request->messages()['client_id.unique']]);
+        } catch (QueryException $e) {
+            report($e);
+            toastError('Kerja sama gagal disimpan. Silakan coba lagi atau hubungi admin.');
+
+            return back()->withInput();
         }
-            toastSuccess('Data Berhasil Di Update');
-            return redirect()->to(route('admin.kerjasama.index'));
+
+        toastSuccess($editing ? 'Kerja sama berhasil diperbarui.' : 'Kerja sama berhasil dibuat.');
+
+        return $editing ? redirect()->route('admin.kerjasama.index') : back();
     }
 
     public function destroy($id)
