@@ -8,7 +8,7 @@
                     <h1 class="text-2xl font-normal leading-8 tracking-tight text-(--md-sys-color-on-surface)">Index Rencana Kerja</h1>
                     <p class="mt-1 text-sm leading-5 text-(--md-sys-color-on-surface-variant)">Monitor rencana dan pekerjaan checkpoint karyawan.</p>
                 </div>
-                <form action="{{ route('admin.cp.export') }}" class="flex flex-wrap items-center gap-2">
+                <form action="{{ route('admin.cp.monthly-pdf') }}" class="flex flex-wrap items-center gap-2">
                     <select name="employee" required aria-label="Karyawan" class="select select-bordered max-w-xs">
                         <option value="">Pilih karyawan</option>
                         @foreach($exportEmployees as $person)
