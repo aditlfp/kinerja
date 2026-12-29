@@ -644,7 +644,7 @@ Route::middleware(['auth', 'admin', 'apdt'])->group(function () {
 
     Route::get('/admin-checkpoint-koordinat/{id}', [CheckPointController::class, "show"])->name('admin.cp.map');
 
-    Route::get('/admin-checkpoint/export', [\App\Http\Controllers\PerformancePdfController::class, 'admin'])->name('admin.cp.export');
+    Route::get('/admin-checkpoint/export', [\App\Http\Controllers\PerformancePdfController::class, 'admin'])->name('admin.cp.monthly-pdf');
     Route::get('/admin-checkpoint', [AdminController::class, 'checkPoint'])->name('admin.cp.index');
     Route::get('/admin-checkpoint-settings', [CheckpointSettingsController::class, 'index'])->name('admin.cp.settings');
     Route::post('/admin-checkpoint-settings', [CheckpointSettingsController::class, 'update'])->name('admin.cp.settings.update');
