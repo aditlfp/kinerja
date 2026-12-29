@@ -61,6 +61,22 @@ class MobileOfflineAttendanceTest extends TestCase
         ]);
     }
 
+    public function test_ledger_defaults_receipt_time_without_marking_the_event_reviewed(): void
+    {
+        $this->migrateLedger();
+        $event = MobileAttendanceEvent::create([
+            'user_id' => 101,
+            'client_event_id' => '01234567-89ab-cdef-0123-456789abcdef',
+            'local_session_id' => 'session-101',
+            'event_type' => 'check_in',
+            'payload_hash' => str_repeat('a', 64),
+            'payload' => [],
+        ])->refresh();
+
+        $this->assertNotNull($event->received_at);
+        $this->assertNull($event->reviewed_at);
+    }
+
     public function test_mobile_event_ledger_persists_json_result_and_server_receipt_time(): void
     {
         $this->migrateLedger();
