@@ -58,7 +58,7 @@ class DireksiWorkOrderController extends Controller
      * Direksi sees the whole kerjasama; MCS is scoped to the divisions it
      * manages (same rule used by MainController::indexUser).
      */
-    private function visibleUsersQuery()
+    public function visibleUsersQuery()
     {
         $query = User::query()
             ->with('divisi.jabatan', 'jabatan')

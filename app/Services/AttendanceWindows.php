@@ -23,10 +23,10 @@ class AttendanceWindows
         return [$end->copy()->subMinutes(90), min($expiry, $end->addHours(6))];
     }
 
-    public static function canCheckout(Absensi $entry, User $user): bool
+    public static function canCheckout(Absensi $entry, User $user, ?Carbon $at = null): bool
     {
         $window = self::checkout($entry, $user);
-        return $window && now()->betweenIncluded(...$window);
+        return $window && ($at ?? now())->betweenIncluded(...$window);
     }
 
     public static function prayers(float $lat, float $lng, Carbon $at): array

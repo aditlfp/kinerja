@@ -4,6 +4,8 @@ namespace App\Providers;
 
 use App\Models\Izin;
 use App\Models\User;
+use App\Services\LaravelMobileOfflineAttendanceProcessor;
+use App\Services\MobileOfflineAttendanceProcessor;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
@@ -19,7 +21,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind(MobileOfflineAttendanceProcessor::class, LaravelMobileOfflineAttendanceProcessor::class);
     }
 
     /**

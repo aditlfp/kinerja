@@ -23,7 +23,7 @@ class ApprovalNotificationService
         );
     }
 
-    private function approversFor(string $sourceCode): Collection
+    public function approversFor(string $sourceCode): Collection
     {
         $targetCode = $this->targetCodeFor($sourceCode);
 

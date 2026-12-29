@@ -7,8 +7,18 @@ use Illuminate\Support\Facades\DB;
 
 class AbsensiService
 {
-    public function create(array $data): void
+    public function create(array $data): Absensi
     {
-        DB::transaction(fn () => Absensi::create($data));
+        $effectiveCreatedAt = $data['created_at'] ?? null;
+        unset($data['created_at']);
+
+        return DB::transaction(function () use ($data, $effectiveCreatedAt): Absensi {
+            $attendance = new Absensi($data);
+            if ($effectiveCreatedAt !== null) {
+                $attendance->created_at = $effectiveCreatedAt;
+            }
+            $attendance->save();
+            return $attendance;
+        });
     }
 }

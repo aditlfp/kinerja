@@ -8,6 +8,7 @@ use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class PersonOutController extends Controller
 {
@@ -62,6 +63,8 @@ class PersonOutController extends Controller
                 'data' => null,
                 'message' => 'Data personil keluar berhasil dihapus',
             ]);
+        } catch (ValidationException $e) {
+            return response()->json(['success' => false, 'data' => null, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
@@ -79,6 +82,9 @@ class PersonOutController extends Controller
             $personOut->delete();
 
             toastSuccess('Data personil keluar berhasil dihapus.');
+            return back();
+        } catch (ValidationException $e) {
+            toastError($e->getMessage());
             return back();
         } catch (\Throwable $e) {
             toastError('Gagal menghapus data personil keluar.');
@@ -113,6 +119,8 @@ class PersonOutController extends Controller
                 'data' => null,
                 'message' => 'Data tidak ditemukan',
             ], 404);
+        } catch (ValidationException $e) {
+            return response()->json(['success' => false, 'data' => null, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             return response()->json([
                 'success' => false,
@@ -136,6 +144,9 @@ class PersonOutController extends Controller
                 toastSuccess('User sudah dalam kondisi aktif.');
             }
 
+            return back();
+        } catch (ValidationException $e) {
+            toastError($e->getMessage());
             return back();
         } catch (\Throwable $e) {
             toastError('Gagal restore user.');

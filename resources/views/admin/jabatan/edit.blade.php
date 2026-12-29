@@ -33,7 +33,8 @@
 
                     <div>
                         <label for="code_jabatan" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-gray-600">Kode Jabatan</label>
-                        <input type="text" name="code_jabatan" value="{{ $jabatan->code_jabatan }}" id="code_jabatan" class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 placeholder:text-gray-400 focus:border-blue-300 focus:bg-white focus:outline-hidden" placeholder="Masukkan kode jabatan..." />
+                        <input type="text" name="code_jabatan" value="{{ old('code_jabatan', $jabatan->code_jabatan) }}" id="code_jabatan" @if ($errors->has('code_jabatan')) aria-invalid="true" aria-describedby="code-jabatan-error" @endif class="h-10 w-full rounded-xl border border-gray-200 bg-gray-50 px-3 text-sm text-gray-800 placeholder:text-gray-400 focus:border-blue-300 focus:bg-white focus:outline-hidden" placeholder="Masukkan kode jabatan..." />
+                        <x-input-error id="code-jabatan-error" class="mt-2" :messages="$errors->get('code_jabatan')" />
                     </div>
 
                     <div>

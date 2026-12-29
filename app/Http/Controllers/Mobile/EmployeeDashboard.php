@@ -43,6 +43,7 @@ class EmployeeDashboard
             'main' => $data['dashboardMenus']->map(self::menu(...))->values(),
             'extra' => $data['dashboardAddMenus']->map(self::menu(...))->values(),
             'history' => $data['historyMenus']->where('show', true)->map(self::menu(...))->values(),
+            'recap_reminder' => $data['recapReminder'] ?? null,
             'missing_dates' => $data['missingCheckpointDates']->values(),
             'rejected' => app(MobileRejectedNotices::class)->visible($data['rejectedCheckpoints'], $user->id),
             'news' => $data['hitungNews']->map(fn ($item) => ['id' => $item->id, 'image' => asset('storage/images/'.$item->image)])->values(),

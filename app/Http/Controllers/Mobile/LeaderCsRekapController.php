@@ -21,6 +21,7 @@ use App\Notifications\PersonOutSubmitted;
 use App\Services\ApprovalNotificationService;
 use App\Services\SpvwRecapAccess;
 use App\Services\MobileRecapScope;
+use App\Services\DashboardMenus;
 use App\Services\MarketingAccess;
 use Illuminate\Support\Facades\Notification;
 use Carbon\Carbon;
@@ -42,7 +43,7 @@ class LeaderCsRekapController extends Controller
         $user = $request->user();
         abort_unless($user instanceof User && EmployeeMenu::eligible($user), 403);
         abort_if(MarketingAccess::allows($user), 403);
-        if (EmployeeMenu::leaderCs($user)) {
+        if (DashboardMenus::isRecapLead($user)) {
             return new MobileRecapScope($user);
         }
         abort_unless($user->jabatan?->code_jabatan === 'SPV-W' && (int) $user->id !== 7, 403);
@@ -98,7 +99,7 @@ class LeaderCsRekapController extends Controller
             }
             return $scope->supervisor
                 ? $query->where('created_by_user_id', $scope->user->id)
-                : $query->whereHas('user', fn ($q) => $q->where('kerjasama_id', $scope->user->kerjasama_id));
+                : $query->whereHas('user', fn ($q) => $scope->staff($q));
         }
         $model = match ($type) {
             'lembur' => Overtime::class,
@@ -357,8 +358,10 @@ class LeaderCsRekapController extends Controller
     {
         // Web SPV-W submissions have no CO-CS or CO-SCR approver target.
         if ($scope->supervisor) return;
+        $source = $scope->user->jabatan->code_jabatan;
+        $approval = app(ApprovalNotificationService::class);
         if (in_array($type, ['lembur', 'personil-keluar'], true)) {
-            $approvers = User::whereHas('jabatan', fn (Builder $q) => $q->where('code_jabatan', 'SPV'))->get();
+            $approvers = $approval->approversFor($source);
             foreach ($rows as $row) {
                 Notification::send($approvers, $type === 'lembur'
                     ? new OvertimeSubmitted($row) : new PersonOutSubmitted($row));
@@ -370,8 +373,8 @@ class LeaderCsRekapController extends Controller
                 'potongan' => new CuttingSubmitted($row->fresh('user')),
                 'lepas-training' => new FinishedTrainingSubmitted($row->fresh('user')),
             };
-            app(ApprovalNotificationService::class)->sendToApprovers(
-                'CO-CS', (int) $scope->user->kerjasama_id,
+            $approval->sendToApprovers(
+                $source, (int) $scope->user->kerjasama_id,
                 match ($type) {
                     'personil-masuk' => 'person_in', 'potongan' => 'cutting',
                     'lepas-training' => 'finished_training',

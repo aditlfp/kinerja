@@ -49,7 +49,7 @@ function UploadImageV2($request, $NameFile)
     }
 
     $extension = strtolower($file->getClientOriginalExtension() ?: ($file->extension() ?: 'jpg'));
-    $rename = 'data' . mt_rand(1, 999999) . '.' . $extension;
+    $rename = 'data' . \Illuminate\Support\Str::uuid() . '.' . $extension;
 
     $targetDir = storage_path('app/public/images');
     if (!is_dir($targetDir)) {

@@ -25,7 +25,11 @@ class SessionController
         abort_unless(EmployeeMenu::eligible($user), 403,
             'Peran akun ini belum didukung aplikasi karyawan. Gunakan dashboard web Kinerja.');
         RateLimiter::clear($request->throttleKey());
-        return response()->json(['token' => $user->createToken('absensi2android', ['employee'], now()->addDays(30))->plainTextToken])
+        return response()->json([
+            'token' => $user->createToken('absensi2android', ['employee'], now()->addDays(30))->plainTextToken,
+            'user_id' => $user->id,
+            'server_time' => now()->toIso8601String(),
+        ])
             ->header('Cache-Control', 'no-store');
     }
 

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
+use App\Services\WeekendRecapReminder;
 
 class MobileRecapBulkTest extends TestCase
 {
@@ -197,6 +198,53 @@ class MobileRecapBulkTest extends TestCase
             $this->assertSame(403, $error->getStatusCode());
         }
         Notification::assertNothingSent();
+    }
+
+    public function test_recap_modal_keeps_the_time_with_wib_and_omits_an_unset_deadline(): void
+    {
+        $notice = WeekendRecapReminder::forUser($this->leader);
+        $this->view('dashboard.partials.recap-reminder-modal', ['recapReminder' => $notice])
+            ->assertSee('Rekap Desember 2026')->assertDontSee('Batas pengajuan');
+        $notice['deadline'] = '21 Desember 2026, 12:00';
+        $this->view('dashboard.partials.recap-reminder-modal', ['recapReminder' => $notice])
+            ->assertSee('12:00&nbsp;WIB', false)->assertSee(route('index.rekap.data.leader'));
+    }
+
+    public function test_weekend_reminder_uses_jakarta_days_and_admin_deadline(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-18 16:59:59 UTC'));
+        $this->assertNull(WeekendRecapReminder::forUser($this->leader));
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-18 17:00:00 UTC'));
+        $notice = WeekendRecapReminder::forUser($this->leader);
+        $this->assertSame('2026-12-19', $notice['date']);
+        $this->assertNull($notice['deadline']);
+        $this->assertNull(WeekendRecapReminder::forUser(User::find(3)));
+        $this->view('dashboard.partials.recap-reminder-modal', ['recapReminder' => $notice])
+            ->assertSee('Buka Data Rekap')->assertSee(route('index.rekap.data.leader'));
+        DB::table('rekap_due_date_settings')->insert(['due_date' => '2026-11-20 09:00:00']);
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-20 08:59:59 Asia/Jakarta'));
+        $this->assertSame('20 Desember 2026, 09:00', WeekendRecapReminder::forUser($this->leader)['deadline']);
+        $this->travel(1)->seconds();
+        $this->assertNull(WeekendRecapReminder::forUser($this->leader));
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-02 08:00:00 Asia/Jakarta'));
+        $this->assertNotNull(WeekendRecapReminder::forUser($this->leader));
+        $this->travelTo(\Carbon\Carbon::parse('2027-01-04 08:00:00 Asia/Jakarta'));
+        $this->assertNull(WeekendRecapReminder::forUser($this->leader));
+    }
+
+    public function test_danru_reminder_opens_only_security_recap_and_notifies_marketing(): void
+    {
+        DB::statement("INSERT INTO jabatans VALUES (12,'CO-SCR','SCR'),(4,'MARKETING','MKT')");
+        DB::statement("INSERT INTO users VALUES (8,'Danru',12,10,1,1,1,NULL),(9,'Marketing',4,11,1,1,1,NULL)");
+        DB::statement("INSERT INTO overtimes VALUES (25,8,'pending','2026-12-20',NULL)");
+        $this->leader = User::find(8);
+        $this->assertSame('2026-12-20', WeekendRecapReminder::forUser($this->leader)['date']);
+        $this->assertNull(WeekendRecapReminder::forUser(User::find(9)));
+        $rows = $this->controller->index($this->input(), 'lembur')->getData(true);
+        $this->assertSame([25], array_column($rows['items'], 'id'));
+        $this->controller->submit($this->input(), 'lembur', 25);
+        Notification::assertSentToTimes(User::find(9), OvertimeSubmitted::class, 1);
+        Notification::assertNotSentTo(User::find(3), OvertimeSubmitted::class);
     }
 
     public function test_single_submission_still_notifies_only_once(): void

@@ -1,7 +1,9 @@
 <?php
 
+use App\Http\Controllers\DireksiMitraController;
 use App\Http\Controllers\AbsensiController;
 use App\Http\Controllers\Admin\HandlingAttendanceToExcelPage;
+use App\Http\Controllers\Admin\OfflineAttendanceReviewController;
 use App\Http\Controllers\Admin\Rekap\CuttingController as AdminRekapCuttingController;
 use App\Http\Controllers\Admin\Rekap\DashboardRekapController as AdminDashboardRekapController;
 use App\Http\Controllers\Admin\Rekap\FinishedTrainingController as AdminRekapFinishedTrainingController;
@@ -258,6 +260,7 @@ Route::middleware(['auth', 'direksi'])->group(function () {
     Route::get('/direksi-absensi-izin', [IzinController::class, 'indexLead'])->name('direksi_izin');
     Route::get('/direksi-absensi', [LeaderController::class, 'indexAbsen'])->name('direksi_absensi');
     Route::get('/direksi-jadwal', [JadwalUserController::class, 'index'])->name('direksi_jadwal');
+    Route::get('/direksi-mitra', DireksiMitraController::class)->name('direksi.mitra');
     Route::get('/direksi-user', [LeaderController::class, 'indexUser'])->name('direksi_user');
     Route::get('/direksi-checkpoint', [DireksiCheckpointController::class, 'index'])->name('direksi.cp.index');
     Route::get('/direksi-work-order', [DireksiWorkOrderController::class, 'index'])->name('direksi.work-order.index');
@@ -584,6 +587,11 @@ Route::middleware(['auth', 'admin', 'apdt'])->group(function () {
             Route::get('/', [AdminController::class, 'absen'])->name('admin.absen');
             Route::get('/users/search', [AdminController::class, 'searchAbsenUsers'])->name('admin.absen.users.search');
         });
+
+        Route::get('/attendance/offline-review', [OfflineAttendanceReviewController::class, 'index'])->name('admin.attendance.offline-review');
+        Route::get('/attendance/offline-review/{event}/photo', [OfflineAttendanceReviewController::class, 'photo'])->name('admin.attendance.offline-review.photo');
+        Route::post('/attendance/offline-review/{event}/approve', [OfflineAttendanceReviewController::class, 'approve'])->name('admin.attendance.offline-review.approve');
+        Route::post('/attendance/offline-review/{event}/reject', [OfflineAttendanceReviewController::class, 'reject'])->name('admin.attendance.offline-review.reject');
 
         Route::get('/attendance/update', [HandlingAttendanceToExcelPage::class, 'index'])->name('admin.attendance.report');
         Route::post('/attendance/update', [HandlingAttendanceToExcelPage::class, 'update'])->name('admin.attendance.update');

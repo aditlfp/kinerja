@@ -6,6 +6,7 @@ use App\Http\Controllers\SVP_Controller\Rekap\Concerns\HasAllowedSeeData;
 use App\Models\PersonOut;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class PersonOutController extends RekapController
 {
@@ -47,6 +48,8 @@ class PersonOutController extends RekapController
             }
             $personOut->update(['status' => $status]);
             return response()->json(['success' => true, 'message' => 'Status berhasil diupdate']);
+        } catch (ValidationException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 500);
         }

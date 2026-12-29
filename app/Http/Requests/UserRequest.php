@@ -22,9 +22,9 @@ class UserRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'kerjasama_id' => 'required',
+            'kerjasama_id' => 'required|integer|exists:kerjasamas,id',
             'devisi_id' => 'required',
-            'jabatan_id' => 'required',
+            'jabatan_id' => 'required|integer|exists:jabatans,id',
             'name' => 'required',
             'nama_lengkap' => 'required',
             'email' => 'email:rfc',

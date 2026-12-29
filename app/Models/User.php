@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\KerjasamaStaffCapacity;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -67,6 +68,11 @@ class User extends Authenticatable implements CanBeSigned
         'email_verified_at' => 'datetime',
         'password' => 'hashed',
     ];
+
+    public function save(array $options = []): bool
+    {
+        return app(KerjasamaStaffCapacity::class)->save($this, fn () => parent::save($options));
+    }
 
     public function getSignatureDocumentTemplate(): SignatureDocumentTemplate
     {
