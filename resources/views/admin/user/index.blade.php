@@ -215,7 +215,7 @@
             const normalizedQuery = query.trim().toLowerCase();
             const matches = kerjasamaOptions.filter(function(option) {
                 return option.name.toLowerCase().includes(normalizedQuery);
-            }).slice(0, 20);
+            });
 
             kerjasamaAutocomplete.html(matches.length ? matches.map(function(option) {
                 return `<button type="button" data-id="${escapeHtml(option.id)}"
