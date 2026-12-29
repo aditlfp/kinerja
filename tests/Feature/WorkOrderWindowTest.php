@@ -32,7 +32,7 @@ class WorkOrderWindowTest extends TestCase
             'check_point_report_settings' => 'last_day',
             'check_points' => 'user_id, divisi_id, work_order_id, type_check',
             'check_point_participants' => 'check_point_id, user_id',
-            'check_point_items' => 'check_point_id, pekerjaan_cp_id, input_manual, deskripsi, tanggal, latitude, longtitude, approve_status, note, urutan',
+            'check_point_items' => 'check_point_id, pekerjaan_cp_id, input_manual, deskripsi, tanggal, latitude, longtitude, execution_time, execution_place, approve_status, note, urutan',
             'check_point_images' => 'check_point_item_id, path, urutan',
         ] as $table => $columns) {
             DB::statement("create table $table (id integer primary key, $columns, created_at, updated_at)");
@@ -90,7 +90,12 @@ class WorkOrderWindowTest extends TestCase
         $this->postJson($url, $data + ['input_manual' => [2 => 'Extra']])->assertUnprocessable();
         $this->assertDatabaseCount('check_points', 0);
         $photo = UploadedFile::fake()->create('bukti.jpg', 12, 'image/jpeg');
-        $this->post($url, $data + ['img' => [1 => [$photo]]])->assertRedirect(route('checkpoint-user.index'));
+        $this->post($url, $data + [
+            'img' => [1 => [$photo]], 'execution_time' => [1 => '01:00'], 'execution_place' => [1 => 'Manual'],
+        ])->assertRedirect(route('checkpoint-user.index'));
+        $this->assertDatabaseHas('check_point_items', [
+            'execution_time' => now('Asia/Jakarta')->format('H:i:s'), 'execution_place' => null,
+        ]);
         $this->assertDatabaseCount('check_point_images', 1);
         Storage::disk('public')->assertExists('images/'.DB::table('check_point_images')->value('path'));
         $this->assertDatabaseHas('check_point_items', ['input_manual' => 'Periksa mesin', 'tanggal' => self::DAY.' 00:00:00']);
@@ -129,7 +134,14 @@ class WorkOrderWindowTest extends TestCase
         $this->postJson(self::MOBILE, $data)->assertForbidden();
         $data['order_id'] = 1;
         $this->postJson(self::MOBILE, $data + ['people' => [2]])->assertUnprocessable();
-        $this->postJson(self::MOBILE, $data)->assertCreated();
+        $this->postJson(self::MOBILE, $data + [
+            'execution_time' => '01:00', 'execution_place' => 'Manual',
+            'latitude' => -7.862, 'longitude' => 111.45,
+        ])->assertCreated();
+        $this->assertDatabaseHas('check_point_items', [
+            'execution_time' => now('Asia/Jakarta')->format('H:i:s'),
+            'execution_place' => '-7.862000, 111.450000',
+        ]);
         $this->assertDatabaseHas('check_point_items', ['input_manual' => 'Periksa mesin', 'tanggal' => self::DAY.' 00:00:00']);
         $this->postJson(self::MOBILE, $data)->assertStatus(409);
     }

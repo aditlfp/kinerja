@@ -96,11 +96,7 @@ class CheckPointController extends Controller
         $previousMonth = $start->copy()->subMonth()->format('Y-m');
         $nextMonth = $start->copy()->addMonth()->format('Y-m');
 
-        $pendingOrders = WorkOrder::where('user_id', Auth::id())
-            ->where('has_complete', false)
-            ->where('tanggal', '<=', today()->toDateString())
-            ->orderBy('tanggal')->orderBy('id')
-            ->get(['id', 'tanggal', 'deskripsi']);
+        $pendingOrders = WorkOrder::pendingFor(Auth::id());
 
         return view('check.index', compact('calendar', 'previousMonth', 'nextMonth', 'start', 'today', 'weekendDates', 'endMonth', 'pendingOrders'));
     }

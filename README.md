@@ -12,7 +12,18 @@ Format rilis:
 - `## [vX.Y.Z] - YYYY-MM-DD`
 - Gunakan kategori: `Added`, `Changed`, `Fixed`, `Removed`.
 
-## [Unreleased] - Dukungan Android v1.0.15
+## Dukungan Android v1.0.16 - 2026-12-29
+
+### Changed
+- Web dan API kalender Kinerja memakai daftar perintah tertunda yang sama. Respons kalender menyertakan `pending_orders` lintas bulan untuk pengguna yang sedang masuk.
+- Perintah yang belum selesai dan sudah jatuh pada tanggalnya tetap dapat dilaporkan setelah minggu berganti. Pengisian biasa tetap tunduk pada periode pelaporan.
+- Saat bukti pertama kali disimpan, server mencatat jam WIB dan mencocokkan koordinat GPS dengan radius penempatan. Di luar radius, laporan menampilkan koordinat. Tanpa GPS, lokasi kosong.
+- Jam dan tempat tidak lagi diisi manual. Edit bukti mempertahankan catatan awal.
+
+### Deployment
+Gunakan bersama aplikasi Android `v1.0.16`. Tidak ada migrasi baru jika kolom `execution_time` dan `execution_place` dari pembaruan sebelumnya sudah tersedia.
+
+## Dukungan Android v1.0.15
 
 - Pengingat perintah kerja tetap aktif sampai bukti tersedia, termasuk saat membuka notifikasi, menghapus, atau menandai semua dibaca.
 - Formulir bukti di web dan API menerima jam pelaksanaan WIB dan tempat. Direksi dapat memeriksa waktu pelaporan dan lokasi jika GPS tersedia.
