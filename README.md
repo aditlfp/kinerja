@@ -12,6 +12,18 @@ Format rilis:
 - `## [vX.Y.Z] - YYYY-MM-DD`
 - Gunakan kategori: `Added`, `Changed`, `Fixed`, `Removed`.
 
+## [Unreleased] - Dukungan Android v1.0.15
+
+- Pengingat perintah kerja tetap aktif sampai bukti tersedia, termasuk saat membuka notifikasi, menghapus, atau menandai semua dibaca.
+- Formulir bukti di web dan API menerima jam pelaksanaan WIB dan tempat. Direksi dapat memeriksa waktu pelaporan dan lokasi jika GPS tersedia.
+- Peninjauan bukti memakai ID perintah kerja agar perintah pada tanggal yang sama tidak tertukar.
+- Admin dan Direksi dapat mengunduh rekap PDF per karyawan tanpa menunggu jadwal tampilan persentase. Perintah tanpa bukti dikecualikan.
+- Kehadiran memakai hari kerja efektif di luar akhir pekan dan libur nasional. Kinerja dihitung dari pekerjaan disetujui dibagi seluruh pekerjaan yang dilaporkan.
+
+### Deployment
+
+Jalankan `php artisan migrate --force` untuk menambahkan `execution_time` dan `execution_place` pada `check_point_items`. Keduanya boleh kosong untuk mendukung data lama.
+
 ## [v2.0.9] - 2026-11-10
 
 ### Changed

@@ -40,10 +40,8 @@
                     @endif
                     <p class="mt-3 whitespace-pre-line text-sm text-slate-600">
                         {{ $item->deskripsi ?: 'Tidak ada deskripsi.' }}</p>
+                        @include('check.partials.execution-detail')
                     <x-checkpoint-status-badge :status="$status" :label="$isAccepted ? 'Disetujui' : null" />
-                    <p class="mt-4 text-xs text-slate-400">
-                        {{ $item->tanggal?->format('Y-m-d') ?? optional($checkpoint->created_at)->format('Y-m-d') }}
-                    </p>
 
                     @include('check.partials.item-thread', ['item' => $item, 'viewerRole' => 'employee'])
                 </article>

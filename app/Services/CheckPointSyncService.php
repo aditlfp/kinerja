@@ -54,9 +54,10 @@ class CheckPointSyncService
                 'pekerjaan_cp_id' => $row['pekerjaan_cp_id'],
                 'input_manual' => $row['input_manual'],
                 'deskripsi' => $row['deskripsi'],
+                ...$row['execution'],
                 'tanggal' => $row['tanggal'],
-                'latitude' => $row['latitude'],
-                'longtitude' => $row['longtitude'],
+                'latitude' => $item->latitude ?? $row['latitude'],
+                'longtitude' => $item->longtitude ?? $row['longtitude'],
                 'approve_status' => $row['approve_status'],
                 'urutan' => $urutan,
             ]);
@@ -110,9 +111,10 @@ class CheckPointSyncService
                 'pekerjaan_cp_id' => $row['pekerjaan_cp_id'],
                 'input_manual' => $row['input_manual'],
                 'deskripsi' => $row['deskripsi'],
+                ...$row['execution'],
                 'tanggal' => $row['tanggal'],
-                'latitude' => $row['latitude'],
-                'longtitude' => $row['longtitude'],
+                'latitude' => $item->latitude ?? $row['latitude'],
+                'longtitude' => $item->longtitude ?? $row['longtitude'],
                 'approve_status' => $row['approve_status'],
             ]);
             $item->save();
@@ -141,6 +143,7 @@ class CheckPointSyncService
                 'pekerjaan_cp_id' => $row['pekerjaan_cp_id'],
                 'input_manual' => $row['input_manual'],
                 'deskripsi' => $row['deskripsi'],
+                ...$row['execution'],
                 'tanggal' => $row['tanggal'],
                 'latitude' => $row['latitude'],
                 'longtitude' => $row['longtitude'],
@@ -214,6 +217,10 @@ class CheckPointSyncService
      */
     private function normalise(Request $request, bool $keepIndexes = true, bool $jobFromKey = false): array
     {
+        $execution = $request->validate([
+            'execution_time' => 'sometimes|array', 'execution_time.*' => 'nullable|date_format:H:i',
+            'execution_place' => 'sometimes|array', 'execution_place.*' => 'nullable|string|max:200',
+        ]);
         // Map stable row index => original_index value (the browser sends both
         // the array key and the value; the key is what groups the fields).
         $indexes = $this->rowIndexes($request);
@@ -288,6 +295,8 @@ class CheckPointSyncService
                 'pekerjaan_cp_id' => $pekerjaanId,
                 'input_manual' => $manual,
                 'deskripsi' => $description,
+                'execution' => array_map(fn ($values) => $values[$sid],
+                    array_filter($execution, fn ($values) => array_key_exists($sid, $values))),
                 'tanggal' => $this->stringOrNull($dates[$sid] ?? null),
                 'latitude' => $this->stringOrNull($globalLatitude),
                 'longtitude' => $this->stringOrNull($globalLongitude),

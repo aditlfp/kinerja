@@ -119,8 +119,9 @@ final class DireksiController extends Controller
         $dates = [$start->toDateString(), $end->toDateString()];
         if ($menu === 'perintah-kinerja') {
             $this->orders->visibleUsersQuery()->withoutEagerLoads()->findOrFail($employee);
-            return $this->page(WorkOrder::with('images')->where('user_id', $employee)->whereBetween('tanggal', $dates)->latest('tanggal'),
+            return $this->page(WorkOrder::with(['images', 'checkPoints' => fn ($q) => $q->where('type_check', 'dikerjakan')->with('items')])->where('user_id', $employee)->whereBetween('tanggal', $dates)->latest('tanggal'),
                 fn ($o) => ['name' => $o->tanggal->toDateString(), 'detail' => $o->deskripsi,
+                    'executions' => $o->checkPoints->flatMap->items->map(fn ($i) => $i->executionDetails())->values(),
                     'status' => $o->has_complete ? 'Selesai' : 'Belum selesai',
                     'files' => $o->images->map(fn ($i) => asset('storage/'.$i->path))]);
         }
@@ -133,9 +134,14 @@ final class DireksiController extends Controller
         return $this->page($query->latest('tanggal')->latest('id'), fn ($i) => [
             'id' => $i->id, 'name' => $i->pekerjaanCp?->name ?? $i->input_manual ?? 'Pekerjaan',
             'date' => ($i->tanggal ?? $i->checkPoint->created_at)?->toDateString(), 'detail' => $i->deskripsi,
-            'note' => $i->note, 'status' => match ($i->approve_status) {'accept' => 'Disetujui', 'denied' => 'Ditolak', default => 'Menunggu penilaian'},
+            ...$i->executionDetails(), 'note' => $i->note, 'status' => match ($i->approve_status) {'accept' => 'Disetujui', 'denied' => 'Ditolak', default => 'Menunggu penilaian'},
             'files' => $i->images->map(fn ($image) => asset('storage/images/'.$image->path)),
-        ], ['score' => $score]);
+        ], ['score' => $score, 'can_export' => true]);
+    }
+
+    public function export(Request $request, int $employee)
+    {
+        return app(\App\Http\Controllers\PerformancePdfController::class)->director($request, $employee);
     }
 
     public function score(Request $request, int $employee)

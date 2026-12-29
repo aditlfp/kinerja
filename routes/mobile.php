@@ -26,6 +26,7 @@ Route::prefix('mobile/v1')->group(function () {
         Route::get('direksi/mitra', DireksiMitraController::class)->name('mobile.direksi.mitra');
         Route::prefix('direksi')->name('mobile.direksi.')->controller(DireksiController::class)->group(function () {
             Route::get('{menu}', 'index')->name('index')->whereIn('menu', ['karyawan', 'absensi', 'izin', 'kontrak', 'kinerja', 'perintah-kinerja']);
+            Route::get('export/{employee}', 'export')->whereNumber('employee')->name('export');
             Route::get('{menu}/{employee}', 'records')->name('records')->whereIn('menu', ['kinerja', 'perintah-kinerja'])->whereNumber('employee');
             Route::post('orders', 'order')->name('order');
             Route::post('score/{employee}', 'score')->name('score')->whereNumber('employee');

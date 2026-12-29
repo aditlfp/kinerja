@@ -29,6 +29,8 @@
             row.find('.photo-input').attr('name', `img[${stableIndex}][]`);
             row.find('.existing-images').attr('name', `existing_img[${stableIndex}][]`);
             row.find('.existing-image').attr('name', `existing_img[${stableIndex}][]`);
+            row.find('.execution-time').attr('name', 'execution_time[' + stableIndex + ']');
+            row.find('.execution-place').attr('name', 'execution_place[' + stableIndex + ']');
             row.find('.deskripsi-input').attr('name', `deskripsi[${stableIndex}]`);
             row.find('.tanggal-input').attr('name', `tanggal[${stableIndex}]`);
             row.find('.approve-input').attr('name', `approve_status[${stableIndex}]`);

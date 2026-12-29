@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\WorkOrderInbox;
 use App\Http\Controllers\DireksiMitraController;
 use App\Http\Controllers\AbsensiController;
 use App\Http\Controllers\Admin\HandlingAttendanceToExcelPage;
@@ -144,7 +145,9 @@ Route::get('/notifications/{id}', function ($id) {
         ->where('id', $id)
         ->firstOrFail();
 
-    $notif->markAsRead();
+    if (!WorkOrderInbox::protected(auth()->user(), $notif)) {
+        $notif->markAsRead();
+    }
 
     return match ($notif->data['type'] ?? null) {
         'overtime' =>
@@ -164,17 +167,19 @@ Route::get('/notifications/{id}', function ($id) {
 use Illuminate\Http\Request;
 
 Route::delete('/notifications/{notification}', function (Request $request, string $notification) {
-    $request->user()->notifications()->whereKey($notification)->firstOrFail()->delete();
+    $notice = $request->user()->notifications()->whereKey($notification)->firstOrFail();
+    if (!WorkOrderInbox::protected($request->user(), $notice)) {
+        $notice->delete();
+    }
     return back();
 })->middleware('auth')->name('notifications.delete');
 
 Route::post('/notifications/read-all', function (Request $request) {
-    $request->user()
-        ->unreadNotifications
-        ->markAsRead();
+    $remaining = WorkOrderInbox::readAll($request->user());
+    if ($request->expectsJson()) return response()->json(compact('remaining'));
 
     return back();
-})->name('notifications.read-all');
+})->middleware('auth')->name('notifications.read-all');
 
 Route::get('/notifications', function (Request $request) {
     $notifications = $request->user()
@@ -183,9 +188,9 @@ Route::get('/notifications', function (Request $request) {
         ->paginate(20);
 
     return view('notifications.index', compact('notifications'));
-})->name('notifications.index');
+})->middleware('auth')->name('notifications.index');
 
-Route::get('/notifications/{notification}/open', [NotificationWorkOrderController::class, 'open'])->name('notifications.open');
+Route::get('/notifications/{notification}/open', [NotificationWorkOrderController::class, 'open'])->middleware('auth')->name('notifications.open');
 
 // Only AUTH
 Route::middleware(['auth', 'apdt'])->group(function () {
@@ -267,6 +272,7 @@ Route::middleware(['auth', 'direksi'])->group(function () {
     Route::get('/direksi-work-order/{user}/calendar', [DireksiWorkOrderController::class, 'calendar'])->name('direksi.work-order.calendar');
     Route::get('/direksi-work-order/{user}/create', [DireksiWorkOrderController::class, 'create'])->name('direksi.work-order.create');
     Route::post('/direksi-work-order', [DireksiWorkOrderController::class, 'store'])->name('direksi.work-order.store');
+    Route::get('/direksi-checkpoint/{employee}/export', [\App\Http\Controllers\PerformancePdfController::class, 'director'])->whereNumber('employee')->name('direksi.cp.export');
     Route::get('/direksi-checkpoint/{user}/calendar', [DireksiCheckpointController::class, 'calendar'])->name('direksi.cp.calendar');
     Route::post('/direksi-checkpoint/{user}/final-score', [DireksiCheckpointController::class, 'saveFinalScore'])->name('direksi.cp.final-score.store');
     Route::get('/direksi-checkpoint-history', [DireksiCheckpointController::class, 'history'])->name('direksi.cp.history');
@@ -638,6 +644,7 @@ Route::middleware(['auth', 'admin', 'apdt'])->group(function () {
 
     Route::get('/admin-checkpoint-koordinat/{id}', [CheckPointController::class, "show"])->name('admin.cp.map');
 
+    Route::get('/admin-checkpoint/export', [\App\Http\Controllers\PerformancePdfController::class, 'admin'])->name('admin.cp.export');
     Route::get('/admin-checkpoint', [AdminController::class, 'checkPoint'])->name('admin.cp.index');
     Route::get('/admin-checkpoint-settings', [CheckpointSettingsController::class, 'index'])->name('admin.cp.settings');
     Route::post('/admin-checkpoint-settings', [CheckpointSettingsController::class, 'update'])->name('admin.cp.settings.update');

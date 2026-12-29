@@ -256,10 +256,9 @@ class DireksiCheckpointController extends Controller
 
         if ($request->worker) {
             $workOrder = WorkOrder::findOrFail($id);
-            $selectedDate = $workOrder->tanggal->format('Y-m-d');
             $checkpoint = CheckPoint::with(['user:id,nama_lengkap', 'items.images', 'items.pekerjaanCp', 'items.messages.images', 'items.messages.user', 'items.messages.acknowledgement'])
                 ->where('user_id', $workOrder->user_id)
-                ->whereHas('items', fn($q) => $q->whereDate('tanggal', $selectedDate))
+                ->where('work_order_id', $workOrder->id)->where('type_check', 'dikerjakan')->has('items')
                 ->first();
         } else {
             $checkpoint = CheckPoint::with(['user:id,nama_lengkap', 'items.images', 'items.pekerjaanCp', 'items.messages.images', 'items.messages.user', 'items.messages.acknowledgement'])->findOrFail($id);

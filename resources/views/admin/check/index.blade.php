@@ -8,6 +8,16 @@
                     <h1 class="text-2xl font-normal leading-8 tracking-tight text-(--md-sys-color-on-surface)">Index Rencana Kerja</h1>
                     <p class="mt-1 text-sm leading-5 text-(--md-sys-color-on-surface-variant)">Monitor rencana dan pekerjaan checkpoint karyawan.</p>
                 </div>
+                <form action="{{ route('admin.cp.export') }}" class="flex flex-wrap items-center gap-2">
+                    <select name="employee" required aria-label="Karyawan" class="select select-bordered max-w-xs">
+                        <option value="">Pilih karyawan</option>
+                        @foreach($exportEmployees as $person)
+                            <option value="{{ $person->id }}">{{ $person->nama_lengkap }} (#{{ $person->id }})</option>
+                        @endforeach
+                    </select>
+                    <input required name="month" type="month" aria-label="Periode" value="{{ now()->format('Y-m') }}" class="input input-bordered">
+                    <button class="btn btn-primary"><i class="ri-file-pdf-2-line"></i> Export Rekap PDF</button>
+                </form>
                 {{-- <div class="flex items-center gap-2">
                     <a href="{{ Auth::user()->role_id == 2 ? route('admin.index') : route('dashboard.index') }}" class="inline-flex items-center h-10 px-4 text-sm font-semibold text-gray-700 bg-white border border-gray-200 rounded-xl hover:bg-gray-50">Kembali</a>
                     <a href="{{ route('admin.cp.create') }}" class="inline-flex items-center h-10 px-4 text-sm font-semibold text-white bg-blue-600 rounded-xl hover:bg-blue-700">

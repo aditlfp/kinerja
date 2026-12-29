@@ -19,8 +19,9 @@
 
     <div class="max-h-[min(28rem,60vh)] overflow-y-auto overscroll-contain">
         @forelse ($notifications as $notification)
-            @php($unread = is_null($notification->read_at))
-            <div class="notification-swipe relative isolate overflow-hidden border-b border-slate-100 last:border-b-0" data-notification-swipe>
+            @php($unread = $notification->pending_evidence || is_null($notification->read_at))
+            <div class="notification-swipe relative isolate overflow-hidden border-b border-slate-100 last:border-b-0" @if (!$notification->pending_evidence) data-notification-swipe @endif>
+                @unless ($notification->pending_evidence)
                 <form method="POST" action="{{ route('notifications.delete', $notification->id) }}"
                     class="notification-delete-form pointer-events-none absolute inset-y-0 right-0 z-0 flex w-16 items-center justify-center bg-rose-500 opacity-0 transition-opacity duration-200"
                     data-notification-delete>
@@ -32,6 +33,7 @@
                     </button>
                 </form>
 
+                @endunless
                 <div class="notification-swipe-content relative z-10 transition-transform duration-200">
                     <a href="{{ route('notifications.open', $notification->id) }}"
                         class="group flex gap-3 px-4 py-3.5 transition hover:bg-slate-50 focus:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-sky-500/40 sm:px-5 {{ $unread ? 'bg-sky-50/50' : 'bg-white' }}">
@@ -48,6 +50,9 @@
                                 @endif
                             </div>
                             <p class="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{{ $notification->data['message'] ?? '' }}</p>
+                            @if($notification->pending_evidence)
+                                <span class="text-xs font-semibold text-amber-700">Menunggu bukti pekerjaan</span>
+                            @endif
                             <time class="mt-2 block text-[11px] text-slate-400" datetime="{{ $notification->created_at->toIso8601String() }}">
                                 {{ $notification->created_at->diffForHumans() }}
                             </time>
@@ -95,7 +100,7 @@
                             const item = form.closest('[data-notification-swipe]');
                             const wasUnread = item?.querySelector('[aria-label="Belum dibaca"]');
                             item?.remove();
-                            if (wasUnread && !document.querySelector('[data-notification-swipe] [aria-label="Belum dibaca"]')) {
+                            if (wasUnread && !document.querySelector('.notification-swipe [aria-label="Belum dibaca"]')) {
                                 document.querySelectorAll('[data-information-badge]').forEach((badge) => badge.remove());
                                 const summary = document.querySelector('[data-notification-summary]');
                                 if (summary) summary.textContent = 'Semua notifikasi sudah dibaca';
@@ -109,8 +114,9 @@
                     form.dataset.ajaxReady = '1';
                     form.addEventListener('submit', (event) => {
                         event.preventDefault();
-                        request(form).then((response) => {
+                        request(form).then(async (response) => {
                             if (!response.ok) throw new Error('Mark all read failed');
+                            const {remaining} = await response.json();
                             document.querySelectorAll('[data-notification-swipe] a').forEach((item) => {
                                 item.classList.remove('bg-sky-50/50');
                                 item.classList.add('bg-white');
@@ -122,6 +128,10 @@
                             });
                             form.remove();
                             const summary = document.querySelector('[data-notification-summary]');
+                            if (remaining) {
+                                if (summary) summary.textContent = remaining + ' perintah kerja belum memiliki bukti';
+                                return;
+                            }
                             if (summary) summary.textContent = 'Semua notifikasi sudah dibaca';
                             document.querySelectorAll('[data-information-badge]').forEach((badge) => badge.remove());
                             document.querySelector('#notification-dropdown footer')?.remove();

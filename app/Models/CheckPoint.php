@@ -10,6 +10,17 @@ class CheckPoint extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        static::deleted(function (self $batch) {
+            if ($batch->work_order_id) {
+                WorkOrder::whereKey($batch->work_order_id)
+                    ->whereDoesntHave('checkPoints', fn ($q) => $q->where('type_check', 'dikerjakan')->has('items'))
+                    ->update(['has_complete' => false, 'has_read' => false]);
+            }
+        });
+    }
+
     protected $fillable = [
         'user_id',
         'divisi_id',

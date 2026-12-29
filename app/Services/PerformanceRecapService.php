@@ -57,8 +57,13 @@ class PerformanceRecapService
     }
 
     /**
-     * Whether the browsed month ended before today, i.e. its recap is final.
+     * The visibility schedule only applies to the on-screen recap.
      */
+    private function canViewMonth(Carbon $end, Carbon $at): bool
+    {
+        return $this->isVisible($at) || $this->isPastMonth($end, $at);
+    }
+
     private function isPastMonth(Carbon $end, Carbon $at): bool
     {
         return $end->copy()->endOfDay()->lt($at->copy()->startOfDay());
@@ -106,7 +111,7 @@ class PerformanceRecapService
         [$ordersTotal, $ordersDone] = $this->workOrderCounts($employee->id, $start, $end);
 
         return [
-            'visible' => $this->isVisible($at) || $this->isPastMonth($end, $at),
+            'visible' => $this->canViewMonth($end, $at),
             'nextVisibleAt' => $this->nextVisibleAt($at),
             'visibleDaysLabel' => $this->visibleDaysLabel(),
             'workingDays' => $workingDays,
@@ -136,7 +141,7 @@ class PerformanceRecapService
      *
      * @return array{0: \Illuminate\Support\Collection<int, string>, 1: array<string, string>}
      */
-    private function workingDates(Carbon $start, Carbon $end): array
+    public function workingDates(Carbon $start, Carbon $end): array
     {
         $holidays = $this->holidayService->namesForYear($start->year);
         $dates = collect();
