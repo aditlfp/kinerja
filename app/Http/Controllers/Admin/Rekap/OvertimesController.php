@@ -66,6 +66,7 @@ class OvertimesController extends Controller
                         'total_rupiah' => $totalRupiah,
                         'status' => $first->status,
                         'desc' => $first->desc,
+                        'foto_bukti' => $first->foto_bukti,
                         'count' => $group->count(),
                     ];
                 }
@@ -78,6 +79,7 @@ class OvertimesController extends Controller
                     'type_overtime_manual' => $first->type_overtime_manual,
                     'status' => $first->status,
                     'desc' => $first->desc,
+                    'foto_bukti' => $first->foto_bukti,
                     'count' => $group->count(),
                 ];
             })->values();

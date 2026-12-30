@@ -43,6 +43,9 @@
                                     Alasan</th>
                                 <th
                                     class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                    Foto Bukti</th>
+                                <th
+                                    class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                                     Status</th>
                                 <th
                                     class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -287,6 +290,9 @@
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${item.user?.jabatan?.name_jabatan || '-'}</td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${formatDate(item.out_date)}</td>
                     <td class="px-6 py-4 text-sm text-gray-600 max-w-xs truncate" title="${item.reason || '-'}">${item.reason == 'lainnya' ? item.reason_manual : item.reason}</td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                        ${item.img ? `<a href="/storage/${encodeURI(item.img)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"><i class="ri-image-line"></i>Lihat Foto</a>` : '<span class="text-gray-400">-</span>'}
+                    </td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm">${statusBadge}</td>
                     <td class="px-6 py-4 whitespace-nowrap text-sm text-center">
                         <div class="inline-flex items-center gap-1">${actions}</div>

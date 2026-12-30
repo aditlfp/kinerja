@@ -45,15 +45,23 @@
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                                 No</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Nama Karyawan</th>
+                                <button type="button" onclick="sortTable('employee')" class="inline-flex items-center gap-1 hover:text-indigo-600">Nama Karyawan <span>↕</span></button>
+                            </th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Tanggal</th>
+                                <button type="button" onclick="sortTable('date')" class="inline-flex items-center gap-1 hover:text-indigo-600">Tanggal <span>↕</span></button>
+                            </th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Tipe Lembur</th>
+                                <button type="button" onclick="sortTable('type')" class="inline-flex items-center gap-1 hover:text-indigo-600">Tipe Lembur <span>↕</span></button>
+                            </th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Keterangan</th>
+                                <button type="button" onclick="sortTable('description')" class="inline-flex items-center gap-1 hover:text-indigo-600">Keterangan <span>↕</span></button>
+                            </th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                                Status</th>
+                                Foto Bukti
+                            </th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                <button type="button" onclick="sortTable('status')" class="inline-flex items-center gap-1 hover:text-indigo-600">Status <span>↕</span></button>
+                            </th>
                             <th
                                 class="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                                 Aksi</th>
@@ -173,6 +181,8 @@
         let currentPage = 1;
         let itemsPerPage = 10;
         let totalPages = 1;
+        let sortField = '';
+        let sortDirection = 1;
 
         async function fetchOvertimeData() {
             try {
@@ -245,8 +255,33 @@
                 `<span class="px-2 py-1 text-xs font-semibold rounded-full bg-gray-100 text-gray-700">${status || '-'}</span>`;
         }
 
+        function sortTable(field) {
+            sortDirection = sortField == field ? sortDirection * -1 : 1;
+            sortField = field;
+            currentPage = 1;
+            renderTable();
+        }
+
+        function sortFilteredData() {
+            if (!sortField) return;
+
+            const value = item => ({
+                employee: item.user?.nama_lengkap,
+                date: item.date_overtime,
+                type: item.type_overtime,
+                description: item.desc,
+                status: item.status,
+            }[sortField] || '').toString().toLowerCase();
+
+            filteredData.sort((a, b) => value(a).localeCompare(value(b), 'id', {
+                numeric: true,
+                sensitivity: 'base'
+            }) * sortDirection);
+        }
+
         // Render table with pagination
         function renderTable() {
+            sortFilteredData();
             const tbody = document.getElementById('tableBody');
             tbody.innerHTML = '';
 
@@ -299,7 +334,10 @@
                 <span class="px-2 py-1 text-xs font-medium rounded-sm bg-indigo-100 text-indigo-800">${overtimeDisplay}</span>
             </td>
             <td class="px-6 py-4 text-sm text-gray-600">
-                <span class="font-semibold text-indigo-600">${item.desc}</span>
+                <span class="font-semibold text-indigo-600">${item.desc || '-'}</span>
+            </td>
+            <td class="px-6 py-4 whitespace-nowrap text-sm">
+                ${item.foto_bukti ? `<a href="/storage/${encodeURI(item.foto_bukti)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-semibold text-sky-700 hover:underline"><i class="ri-image-line"></i>Lihat Foto</a>` : '<span class="text-gray-400">-</span>'}
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm">${statusBadge}</td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-center">
@@ -531,6 +569,8 @@
 
             currentPage = 1;
             filteredData = overtimeData;
+            sortField = '';
+            sortDirection = 1;
 
             renderTable();
             updateStats();

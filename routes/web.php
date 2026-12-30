@@ -551,6 +551,7 @@ Route::middleware(['auth', 'admin', 'apdt'])->group(function () {
     Route::prefix('admin')->group(function () {
         Route::prefix('rekap')->name('admin.rekap.')->group(function () {
             Route::get('/', [AdminDashboardRekapController::class, 'index'])->name('index');
+            Route::get('/search', [AdminDashboardRekapController::class, 'searchClients'])->name('search');
             Route::get('/overtimes/{kerjasama}', [AdminDashboardRekapController::class, 'indexOvertimes'])->name('overtimes');
             Route::get('/person-out/{kerjasama}', [AdminDashboardRekapController::class, 'indexPersonOut'])->name('person-out');
             Route::get('/person-in/{kerjasama}', [AdminDashboardRekapController::class, 'indexPersonIn'])->name('person-in');

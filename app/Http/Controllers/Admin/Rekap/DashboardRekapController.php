@@ -42,6 +42,32 @@ class DashboardRekapController extends Controller
         ]);
     }
 
+    public function searchClients(Request $request)
+    {
+        $term = trim((string) $request->query('q'));
+
+        if (mb_strlen($term) < 2) {
+            return response()->json([]);
+        }
+
+        return Kerjasama::query()
+            ->select('id', 'client_id')
+            ->with('client:id,name,email,phone')
+            ->whereHas('client', function ($query) use ($term) {
+                $query->where('name', 'like', "%{$term}%")
+                    ->orWhere('email', 'like', "%{$term}%")
+                    ->orWhere('phone', 'like', "%{$term}%");
+            })
+            ->limit(8)
+            ->get()
+            ->map(fn ($kerjasama) => [
+                'name' => $kerjasama->client?->name,
+                'email' => $kerjasama->client?->email,
+                'phone' => $kerjasama->client?->phone,
+            ])
+            ->values();
+    }
+
     public function indexOvertimes($kerjasama)
     {
         $kerja = Kerjasama::findOrFail($kerjasama);

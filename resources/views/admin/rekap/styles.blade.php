@@ -34,6 +34,9 @@
         font-size: .875rem;
     }
     .recap-actions { gap: .5rem; flex-wrap: wrap; }
+    .recap-search { flex-wrap: nowrap; min-width: min(100%, 32rem); }
+    .recap-search > .relative { flex: 1 1 22rem; min-width: 0; }
+    .recap-search .m3-btn { flex: none; white-space: nowrap; }
     .recap-directory, .recap-export, .recap-panel.recap-fields { padding: 1.25rem; }
     .recap-directory form { flex: 1 1 20rem; max-width: 28rem; }
     .recap-directory input { min-width: 8rem; flex: 1; }
@@ -176,6 +179,8 @@
         .admin-recap > header .m3-btn { flex: 1; }
         .recap-directory, .recap-export, .recap-panel.recap-fields, .recap-row { padding: 1rem; }
         .recap-directory form { max-width: none; flex-basis: 100%; }
+        .recap-search { overflow-x: auto; }
+        .recap-search > .relative { flex-basis: 18rem; }
         .recap-row, .recap-export .recap-fields { grid-template-columns: minmax(0,1fr); }
         .recap-row > .recap-actions { grid-area: auto; margin-top: .75rem; }
         .recap-row > .recap-actions > button:last-child, .recap-export button, .recap-fields > button { flex: 1; }
