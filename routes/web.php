@@ -612,6 +612,9 @@ Route::middleware(['auth', 'admin', 'apdt'])->group(function () {
     Route::get('/admin/export-izin', [AdminController::class, 'exp'])->name('admin.export-izin');
     Route::resource('/admin', AdminController::class);
     Route::resource('/client/data-client', ClientController::class)->names('admin.client');
+    Route::get('/users/bulk', [UserController::class, 'bulkCreate'])->name('admin.user.bulkCreate');
+    Route::post('/users/bulk', [UserController::class, 'bulkStore'])->name('admin.user.bulkStore');
+    Route::post('/users/bulk/export', [UserController::class, 'bulkExport'])->name('admin.user.bulkExport');
     Route::resource('/users', UserController::class)->names('admin.user');
     Route::resource('/kerjasama', KerjasamaController::class)->names('admin.kerjasama');
     Route::resource('/divisi', DivisiController::class)->names('admin.divisi');

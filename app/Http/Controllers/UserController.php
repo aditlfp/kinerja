@@ -8,6 +8,7 @@ use App\Models\Absensi;
 use App\Models\Divisi;
 use App\Models\Kerjasama;
 use App\Models\User;
+use App\Models\UserGenerationBatch;
 use App\Models\TempUser;
 use App\Models\Jabatan;
 use App\Notifications\OtpNotif;
@@ -24,6 +25,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use SadiqSalau\LaravelOtp\Facades\Otp;
 
 class UserController extends Controller
@@ -122,7 +127,7 @@ class UserController extends Controller
         $data = Kerjasama::all();
         $jabatan = Jabatan::all();
 
-        $lastUser = $this->userService->generateSacUsername(); 
+        $lastUser = $this->userService->generateSacUsername();
 
         return view('admin.user.create', compact('data', 'dev', 'lastUser', 'jabatan'));
     }
@@ -152,9 +157,9 @@ class UserController extends Controller
         }
         try {
             User::create($user);
-        } catch (ValidationException|\Illuminate\Database\QueryException $e) {
+        } catch (ValidationException | \Illuminate\Database\QueryException $e) {
             if ($uploadedImage !== null) {
-                Storage::disk('public')->delete('images/'.$uploadedImage);
+                Storage::disk('public')->delete('images/' . $uploadedImage);
             }
             if ($e instanceof ValidationException) {
                 throw $e;
@@ -164,6 +169,98 @@ class UserController extends Controller
         }
         toastSuccess('User Berhasil Ditambahkan');
         return redirect()->back();
+    }
+
+    private function bulkAdminId(Request $request): int
+    {
+        abort_unless((int) $request->user()?->role_id === 2, 403);
+
+        return (int) $request->user()->getKey();
+    }
+
+    private function importLastBulkSession(Request $request, int $adminId): void
+    {
+        // Only the last batch was kept by the previous session-based implementation.
+        $legacy = $request->session()->get('bulk_accounts');
+        if (!empty($legacy['id']) && !empty($legacy['accounts'])) {
+            UserGenerationBatch::firstOrCreate(['id' => $legacy['id']], [
+                'created_by' => $adminId,
+                'accounts' => $legacy['accounts'],
+            ]);
+            $request->session()->forget('bulk_accounts');
+        }
+    }
+
+    public function bulkCreate(Request $request): \Illuminate\Http\Response
+    {
+        $adminId = $this->bulkAdminId($request);
+        $this->importLastBulkSession($request, $adminId);
+        $history = UserGenerationBatch::where('created_by', $adminId)
+            ->latest()->orderByDesc('id')->paginate(10);
+        $batch = $history->getCollection()->firstWhere('id', session()->pull('bulk_show'));
+
+        return response()->view('admin.user.bulk-create', [
+            'mitra' => Kerjasama::with('client')->whereHas('client')->get()->sortBy('client.name'),
+            'divisi' => Divisi::orderBy('name')->get(),
+            'jabatan' => Jabatan::orderBy('name_jabatan')->get(),
+            'history' => $history,
+            'credentials' => $batch?->accounts ?? [],
+            'batchId' => $batch?->id,
+            'initialPassword' => UserService::BULK_PASSWORD,
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function bulkStore(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        $adminId = $this->bulkAdminId($request);
+        $this->importLastBulkSession($request, $adminId);
+        $data = $request->validate([
+            'kerjasama_id' => 'required|integer|exists:kerjasamas,id',
+            'devisi_id' => 'required|integer|exists:divisis,id',
+            'jabatan_id' => 'required|integer|exists:jabatans,id',
+            'jumlah' => 'required|integer|min:1|max:299',
+        ], [], ['kerjasama_id' => 'mitra', 'devisi_id' => 'divisi', 'jabatan_id' => 'jabatan']);
+
+        $batch = $this->userService->createBulkUsers(
+            $data['kerjasama_id'],
+            $data['devisi_id'],
+            $data['jabatan_id'],
+            $data['jumlah'],
+            $adminId
+        );
+
+        return redirect()->route('admin.user.bulkCreate')->with('bulk_show', $batch->id);
+    }
+
+    public function bulkExport(Request $request): StreamedResponse
+    {
+        $adminId = $this->bulkAdminId($request);
+        $this->importLastBulkSession($request, $adminId);
+        $data = $request->validate(['batch_id' => 'required|uuid']);
+        $batch = UserGenerationBatch::where('created_by', $adminId)->findOrFail($data['batch_id']);
+        $accounts = $batch->accounts;
+        $filename = 'akun-'.$accounts[0]['name'].'-'.end($accounts)['name'].'.xlsx';
+
+        return response()->streamDownload(static function () use ($accounts): void {
+            $book = new Spreadsheet();
+            $sheet = $book->getActiveSheet()->setTitle('Akun');
+            $sheet->fromArray(['Username', 'Password']);
+            $sheet->getStyle('A1:B1')->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
+            $sheet->getStyle('A1:B1')->getFill()->setFillType('solid')->getStartColor()->setRGB('164EAA');
+            $sheet->getColumnDimension('A')->setWidth(22);
+            $sheet->getColumnDimension('B')->setWidth(22);
+            $sheet->freezePane('A2');
+            foreach ($accounts as $index => $account) {
+                $row = $index + 2;
+                $sheet->setCellValueExplicit('A'.$row, $account['name'], DataType::TYPE_STRING);
+                $sheet->setCellValueExplicit('B'.$row, UserService::BULK_PASSWORD, DataType::TYPE_STRING);
+            }
+            (new Xlsx($book))->save('php://output');
+            $book->disconnectWorksheets();
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 
     /**
@@ -177,8 +274,8 @@ class UserController extends Controller
         $dataUser = User::findOrFail($id);
         $jabatan = Jabatan::all();
         $tempUserPw = TempUser::get()
-           ->map(fn ($temp) => json_decode($temp->data, true))
-           ->firstWhere('email', $user->email)['pw'] ?? null;
+            ->map(fn($temp) => json_decode($temp->data, true))
+            ->firstWhere('email', $user->email)['pw'] ?? null;
 
         if ($user != null) {
             return view('admin.user.edit', compact('user', 'kerjasama', 'dev', 'dataUser', 'jabatan', 'tempUserPw'));
@@ -219,9 +316,9 @@ class UserController extends Controller
         $user['image'] = $uploadedImage ?? $oldImage;
         try {
             $employee->update($user);
-        } catch (ValidationException|\Illuminate\Database\QueryException $e) {
+        } catch (ValidationException | \Illuminate\Database\QueryException $e) {
             if ($uploadedImage !== null) {
-                Storage::disk('public')->delete('images/'.$uploadedImage);
+                Storage::disk('public')->delete('images/' . $uploadedImage);
             }
             if ($e instanceof ValidationException) {
                 throw $e;
@@ -230,7 +327,7 @@ class UserController extends Controller
             return redirect()->back();
         }
         if ($uploadedImage !== null && $oldImage && $oldImage !== $uploadedImage) {
-            Storage::disk('public')->delete('images/'.$oldImage);
+            Storage::disk('public')->delete('images/' . $oldImage);
         }
 
         toastSuccess('Data Berhasil diupdate');
@@ -243,8 +340,15 @@ class UserController extends Controller
         $kerjasama = $request->input('kerjasama');
         $devisi = $request->input('devisi');
         $field = $request->validate(['field' => ['required', 'string', Rule::in([
-            ...KerjasamaStaffCapacity::MEMBERSHIP_FIELDS, 'devisi_id', 'role_id',
-            'name', 'nama_lengkap', 'email', 'no_hp', 'alamat', 'temp_ban',
+            ...KerjasamaStaffCapacity::MEMBERSHIP_FIELDS,
+            'devisi_id',
+            'role_id',
+            'name',
+            'nama_lengkap',
+            'email',
+            'no_hp',
+            'alamat',
+            'temp_ban',
         ])]])['field'];
         $oldValue = $request->input('old_value');
         $newValue = $request->input('new_value');
@@ -260,7 +364,7 @@ class UserController extends Controller
         }
 
         $users = User::where($field, $oldValue)->where('devisi_id', $devisi)
-            ->when($kerjasama, fn ($query) => $query->where('kerjasama_id', $kerjasama));
+            ->when($kerjasama, fn($query) => $query->where('kerjasama_id', $kerjasama));
 
         if (in_array($field, KerjasamaStaffCapacity::MEMBERSHIP_FIELDS, true)) {
             $capacity->synchronized($users->getModel()->getConnection(), function () use ($users, $field, $newValue, $capacity): void {

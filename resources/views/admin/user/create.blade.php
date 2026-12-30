@@ -62,6 +62,13 @@
                     </div>
 
                     <a
+                        href="{{ route('admin.user.bulkCreate') }}"
+                        class="inline-flex items-center border border-gray-200 bg-white font-semibold text-gray-700 transition hover:bg-gray-50"
+                        :class="density === 'ultra_compact' ? 'rounded-lg px-3 py-1.5 text-xs' : 'rounded-xl px-4 py-2 text-sm'"
+                    >
+                        Tambah User Instant
+                    </a>
+                    <a
                         href="{{ route('admin.user.index') }}"
                         class="inline-flex items-center border border-gray-200 bg-white font-semibold text-gray-700 transition hover:bg-gray-50"
                         :class="density === 'ultra_compact' ? 'rounded-lg px-3 py-1.5 text-xs' : 'rounded-xl px-4 py-2 text-sm'"
