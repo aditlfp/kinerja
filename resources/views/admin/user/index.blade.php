@@ -14,6 +14,10 @@
                     </p>
                 </div>
                 <div class="flex flex-wrap gap-2">
+                    <a href="{{ route('admin.user.bulkUpdate') }}"
+                        class="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
+                        BulkUpdate
+                    </a>
                     <a href="{{ route('admin.user.bulkCreate') }}"
                         class="inline-flex items-center rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 hover:bg-gray-50">
                         Tambah User Instant

@@ -28,6 +28,7 @@
             'active' => $isUserMenuActive,
             'items' => [
                 ['label' => 'Data User', 'icon' => 'group', 'url' => route('admin.user.index'), 'patterns' => ['admin.user.index']],
+                ['label' => 'BulkUpdate', 'icon' => 'table_edit', 'url' => route('admin.user.bulkUpdate'), 'patterns' => ['admin.user.bulkUpdate*']],
                 ['label' => 'Tambah User', 'icon' => 'person_add', 'url' => route('admin.user.create'), 'patterns' => ['admin.user.create']],
             ],
         ],

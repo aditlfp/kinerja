@@ -41,6 +41,7 @@ use App\Http\Controllers\ReportBrefController;
 use App\Http\Controllers\RuanganController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\SVP_Controller\MainController;
+use App\Http\Controllers\BulkUpdateUserController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\PekerjaanCpController;
 use App\Http\Controllers\SubareaController;
@@ -616,6 +617,13 @@ Route::middleware(['auth', 'admin', 'apdt'])->group(function () {
     Route::get('/users/bulk', [UserController::class, 'bulkCreate'])->name('admin.user.bulkCreate');
     Route::post('/users/bulk', [UserController::class, 'bulkStore'])->name('admin.user.bulkStore');
     Route::post('/users/bulk/export', [UserController::class, 'bulkExport'])->name('admin.user.bulkExport');
+    Route::prefix('users/bulk-update')->name('admin.user.bulkUpdate')->controller(BulkUpdateUserController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/upload', 'upload')->name('.upload');
+        Route::post('/preview', 'preview')->name('.preview');
+        Route::post('/cancel', 'cancel')->name('.cancel');
+        Route::post('/apply', 'apply')->name('.apply');
+    });
     Route::resource('/users', UserController::class)->names('admin.user');
     Route::resource('/kerjasama', KerjasamaController::class)->names('admin.kerjasama');
     Route::resource('/divisi', DivisiController::class)->names('admin.divisi');
